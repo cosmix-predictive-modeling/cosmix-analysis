@@ -1,0 +1,18 @@
+box::use(
+  ./import[import],
+  ./blind[blind],
+  ./split[split],
+  ./feature_engineering[make_preprocess_fn]
+)
+
+data_raw   <- import()
+data_raw   <- blind(data_raw)
+data_split <- split(data_raw)
+
+preprocess <- make_preprocess_fn(data_split$train)
+
+#' @export
+data_train <- preprocess(data_split$train)
+
+#' @export
+data_test <- preprocess(data_split$test)
