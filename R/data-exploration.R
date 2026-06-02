@@ -1,6 +1,8 @@
 source(here::here("R/import.R"))
 
-### Number of train and test cases
+
+
+# ----------------------------------------------- Number of train and test cases
 (\(){
   dplyr::union(
     dplyr::mutate(data_raw_test, dataset = "test"),
@@ -16,7 +18,9 @@ source(here::here("R/import.R"))
     )
 })()
 
-### Number of distinct pesticides in train and test datasets
+
+
+# --------------------- Number of distinct pesticides in train and test datasets
 (\(){
   n_tot <- data_raw$pesticide |> unique() |> length()
   n_test <- data_raw_test$pesticide |> unique() |> length()
@@ -30,3 +34,19 @@ source(here::here("R/import.R"))
 })()
 
 
+
+# -------------------------- Ballpark calculation of accuracy estimate precision
+{\(){ 
+  n <- data_raw_test |> 
+    dplyr::summarise(n = dplyr::n_distinct(pesticide, endpoint, effect_type, reference_id)) |>
+    with(n)
+  
+  dplyr::tibble(p = seq(from = 0.8, to = 0.99, by = 0.01), 
+         var_p_hat = p * (1 - p) / n,
+         sd_p_hat = sqrt(var_p_hat)
+         ) |>
+    ggplot2::ggplot(ggplot2::aes(x = 1 - p, y = sd_p_hat)) + 
+    ggplot2::geom_line() +
+    ggplot2::scale_x_continuous("True model error rate", labels = scales::percent) +
+    ggplot2::scale_y_continuous("SD of accuracy estimator", labels = scales::percent)
+}}()
