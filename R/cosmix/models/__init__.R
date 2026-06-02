@@ -1,2 +1,8 @@
 #' @export
-box::use(./glmnet)
+box::use(
+  ./glmnet,
+  ./bglmm,
+  ./naivebayes,
+  ./knn,
+  ./catboost
+)
