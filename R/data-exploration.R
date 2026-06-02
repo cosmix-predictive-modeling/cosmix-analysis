@@ -8,7 +8,10 @@ source(here::here("R/import.R"))
   ) |> 
     dplyr::summarize(
       n_cases = dplyr::n(),
-      n_cases_indep = dplyr::n_distinct(reference_id, pesticide, endpoint, effect_type),
+      n_ref = dplyr::n_distinct(reference_id),
+      n_ref_pest = dplyr::n_distinct(reference_id, pesticide),
+      n_ref_pest_endp = dplyr::n_distinct(reference_id, pesticide, endpoint),
+      n_ref_pest_endp_efftyp = dplyr::n_distinct(reference_id, pesticide, endpoint, effect_type),
       .by = dataset
     )
 })()
