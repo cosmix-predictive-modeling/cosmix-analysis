@@ -4,6 +4,9 @@ box::use(dplyr[mutate])
 make_preprocess_fn <- function(data_train) {
   function(data) {
     data |>
-      mutate(toxic_units = concentration_ug_L / hc50)
+      mutate(
+        hu = concentration_ug_L / hc50,
+        hu_log = log(hu)
+        )
   }
 }
