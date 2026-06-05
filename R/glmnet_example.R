@@ -1,4 +1,4 @@
-box::use(./R/cosmix)
+box::use(./cosmix)
 
 fml <- effect_class ~
   1 +
