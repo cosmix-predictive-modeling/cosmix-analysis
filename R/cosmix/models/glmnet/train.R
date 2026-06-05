@@ -1,5 +1,3 @@
-box::use(glmnet[cv.glmnet])
-
 #' Fit an elastic-net multinomial model via cross-validation.
 #'
 #' A thin wrapper around [glmnet::cv.glmnet()] with the family and
@@ -17,6 +15,8 @@ box::use(glmnet[cv.glmnet])
 #'
 #' @export
 train <- function(X, y, alpha = 0.5, nfolds = 10, standardize = TRUE, seed = NULL) {
+  box::use(glmnet[cv.glmnet])
+  
   if (!is.null(seed)) set.seed(seed)
 
   cv.glmnet(

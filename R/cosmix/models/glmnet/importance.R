@@ -1,5 +1,3 @@
-box::use(./utils[create_model_matrix], ./train[train], ./test[accuracy])
-
 #' Drop-one term importance via accuracy decrease.
 #'
 #' For each term in `formula`, refits a cv.glmnet model with that term
@@ -38,14 +36,22 @@ drop_one_importance <- function(formula,
                                 alpha          = 0.5,
                                 nfolds         = 10,
                                 seed           = NULL) {
+  box::use(
+    ./utils[create_model_matrix, impute_na_columns], 
+    ./train[train], 
+    ./test[accuracy],
+    stats[terms, as.formula]
+  )
 
   formula_terms <- attr(terms(formula), "term.labels")
   response      <- deparse(formula[[2]])
 
   # Compute baselines from the full model if not provided
   if (is.null(baseline_train) || is.null(baseline_test)) {
-    X_full_train <- create_model_matrix(formula, data_train)
-    X_full_test  <- create_model_matrix(formula, data_test, template = X_full_train)
+    X_full_train <- create_model_matrix(formula, data_train) |>
+      impute_na_columns ()
+    X_full_test  <- create_model_matrix(formula, data_test, template = X_full_train) |>
+      impute_na_columns ()
 
     full_model <- train(X_full_train, y_train, alpha = alpha, nfolds = nfolds, seed = seed)
 
@@ -68,8 +74,10 @@ drop_one_importance <- function(formula,
                    paste(formula_terms[-j], collapse = " + ")) |>
       as.formula()
 
-    X_j_train <- create_model_matrix(fml_j, data_train)
-    X_j_test  <- create_model_matrix(fml_j, data_test, template = X_j_train)
+    X_j_train <- create_model_matrix(fml_j, data_train) |>
+      impute_na_columns ()
+    X_j_test  <- create_model_matrix(fml_j, data_test, template = X_j_train) |>
+      impute_na_columns ()
 
     mod_j <- train(X_j_train, y_train, alpha = alpha, nfolds = nfolds, seed = seed)
 
