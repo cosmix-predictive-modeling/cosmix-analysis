@@ -33,9 +33,18 @@ mod <- cosmix $ models $ bglmm $ train(
 
 cosmix $ models $ bglmm $ accuracy(model = mod, newdata = cosmix $ data_train, newy = cosmix $ data_train $ effect_class)
 
-cosmix $ data_test $ pesticide <- 
-  ifelse(cosmix $ data_test $ pesticide %in% cosmix $ data_train $ pesticide,
-         cosmix $ data_test $ pesticide,
+data_test <- cosmix $ data_test
+data_train <- cosmix $ data_train
+data_test $ pesticide <- 
+  ifelse( data_test $ pesticide %in% data_train $ pesticide,
+          data_test $ pesticide,
          NA)
-cosmix $ models $ bglmm $ accuracy(model = mod, newdata = cosmix $ data_test,  newy = cosmix $ data_test  $ effect_class)
-cosmix $ models $ bglmm $ confusion_matrix(model = mod, newdata = cosmix $ data_test, newy = cosmix $ data_test $ effect_class)
+
+
+data_test $ molecule_group <- 
+  ifelse( data_test $ molecule_group  %in% data_train $ molecule_group ,
+          data_test $ molecule_group ,
+          NA)
+
+cosmix $ models $ bglmm $ accuracy(model = mod, newdata = data_test,  newy = data_test  $ effect_class)
+cosmix $ models $ bglmm $ confusion_matrix(model = mod, newdata = data_test, newy = data_test $ effect_class)
