@@ -50,6 +50,7 @@ train <- function(
     warmup  = warmup,
     cores   = cores,
     seed    = seed,
+    backend = "cmdstanr",
     ...
   )
 }
