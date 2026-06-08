@@ -21,13 +21,14 @@ fml <- effect_class ~
   endpoint * effect_type * tmoa * hu_log +
   exposition_type * hu_log
 
+# NB: Approx 1hr 30m! 
 # (1 | reference_id) is added automatically by train()
 mod <- cosmix $ models $ bglmm $ train(
   formula = fml,
   data    = cosmix $ data_train,
   chains  = 4,
-  iter    = 200,
-  warmup = 100,
+  iter    = 1000,
+  warmup = 500,
   seed    = 7341
 )
 
