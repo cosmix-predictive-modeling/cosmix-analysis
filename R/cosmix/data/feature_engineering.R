@@ -96,6 +96,8 @@ screen_low_association <- function(data, target_col,
 #'
 #' This avoids e.g. keeping both `hu` and `hu_log` if one is redundant.
 screen_collinear <- function(data, target_col, cor_threshold = 0.95) {
+  box::use(stats[complete.cases])
+  
   num_cols <- setdiff(
     names(data)[vapply(data, is.numeric, logical(1))],
     target_col
