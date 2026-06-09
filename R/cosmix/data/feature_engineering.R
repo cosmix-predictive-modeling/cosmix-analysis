@@ -1,12 +1,210 @@
-box::use(dplyr[mutate])
+box::use(
+  dplyr[mutate, select, any_of],
+  stats[kruskal.test, chisq.test, var, cor]
+)
 
+# Columns excluded by domain logic regardless of any statistical screening.
+# These are identifiers or grouping variables that should not be used as
+# predictive features (reference_id is used as a random effect, not a feature).
+LOGICAL_EXCLUSIONS <- c(
+  "casrn",
+  "reference_id",
+  "effect_class_raw"
+)
+
+# ------------------------------------------------------------------------------
+# Screening helpers — all take a *training* data frame and return column names
+# to drop.  They never touch the target column.
+# ------------------------------------------------------------------------------
+
+#' Drop features with too many missing values
+screen_missing <- function(data, target_col, max_missing_rate = 0.9) {
+  cols <- setdiff(names(data), target_col)
+  rates <- vapply(data[cols], function(x) mean(is.na(x)), numeric(1))
+  names(rates)[rates > max_missing_rate]
+}
+
+#' Drop near-zero-variance features.
+#'
+#' For numeric columns: drop if variance is essentially zero.
+#' For categorical columns: drop if one category dominates (freq_ratio) AND
+#' there are very few unique values relative to sample size (unique_pct).
+screen_nzv <- function(data, target_col,
+                       freq_ratio_threshold = 20,
+                       unique_pct_threshold = 0.05) {
+  cols <- setdiff(names(data), target_col)
+  is_nzv <- vapply(cols, function(col) {
+    x <- data[[col]][!is.na(data[[col]])]
+    if (length(x) == 0L) return(TRUE)
+    if (is.numeric(x)) {
+      return(var(x) < .Machine$double.eps)
+    }
+    tbl <- sort(table(x), decreasing = TRUE)
+    if (length(tbl) <= 1L) return(TRUE)
+    freq_ratio <- as.numeric(tbl[1]) / as.numeric(tbl[2])
+    unique_pct <- length(tbl) / length(x)
+    freq_ratio > freq_ratio_threshold && unique_pct < unique_pct_threshold
+  }, logical(1))
+  cols[is_nzv]
+}
+
+#' Drop features with a weak association with the target.
+#'
+#' Numeric features: Kruskal-Wallis eta-squared (H / (N - 1)).
+#' Categorical features: Cramer's V derived from a chi-squared test.
+#'
+#' Thresholds are intentionally lenient defaults; treat them as a coarse filter
+#' rather than a definitive selection criterion.
+screen_low_association <- function(data, target_col,
+                                   kw_eta2_threshold  = 0.01,
+                                   cramers_v_threshold = 0.05) {
+  y    <- data[[target_col]]
+  cols <- setdiff(names(data), target_col)
+
+  low_assoc <- character(0)
+  for (col in cols) {
+    x        <- data[[col]]
+    complete <- !is.na(x) & !is.na(y)
+    xc       <- x[complete]
+    yc       <- y[complete]
+    n        <- length(xc)
+    if (n < 10L) next
+
+    if (is.numeric(xc)) {
+      kw <- tryCatch(kruskal.test(xc ~ yc), error = function(e) NULL)
+      if (is.null(kw)) next
+      # eta-squared: robust effect-size estimate for KW
+      eta2 <- max((kw$statistic - length(unique(yc)) + 1) / (n - 1), 0)
+      if (eta2 < kw_eta2_threshold) low_assoc <- c(low_assoc, col)
+    } else {
+      ct <- tryCatch(
+        chisq.test(table(xc, yc), simulate.p.value = TRUE),
+        error = function(e) NULL
+      )
+      if (is.null(ct)) next
+      k  <- min(length(unique(xc)), length(unique(yc)))
+      if (k <= 1L) next
+      v  <- sqrt(ct$statistic / (n * (k - 1)))
+      if (v < cramers_v_threshold) low_assoc <- c(low_assoc, col)
+    }
+  }
+  low_assoc
+}
+
+#' Drop numeric features that are nearly perfectly collinear with another
+#' numeric feature already retained (greedy, left-to-right ordering).
+#'
+#' This avoids e.g. keeping both `hu` and `hu_log` if one is redundant.
+screen_collinear <- function(data, target_col, cor_threshold = 0.95) {
+  num_cols <- setdiff(
+    names(data)[vapply(data, is.numeric, logical(1))],
+    target_col
+  )
+  if (length(num_cols) < 2L) return(character(0))
+
+  # Build complete-case correlation matrix
+  mat   <- as.matrix(data[num_cols])
+  mat   <- mat[complete.cases(mat), , drop = FALSE]
+  cm    <- abs(cor(mat, use = "everything"))
+  diag(cm) <- 0
+
+  to_drop <- character(0)
+  remaining <- num_cols
+  for (col in num_cols) {
+    if (col %in% to_drop) next
+    # Among columns not yet dropped, flag those with high correlation to `col`
+    partner_cors <- cm[col, setdiff(remaining, c(col, to_drop))]
+    flagged      <- names(partner_cors)[partner_cors > cor_threshold]
+    to_drop      <- c(to_drop, flagged)
+  }
+  to_drop
+}
+
+# ------------------------------------------------------------------------------
+# Main preprocessing factory
+# ------------------------------------------------------------------------------
+
+#' Build a preprocessing function fitted to the training data.
+#'
+#' @param data_train         Training data frame (used to derive all
+#'                           screening criteria).
+#' @param target_col         Name of the response variable.
+#' @param screen             Whether to run statistical feature screening.
+#' @param max_missing_rate   Features with a higher missing rate are dropped.
+#' @param freq_ratio_threshold,unique_pct_threshold
+#'                           NZV thresholds (see `screen_nzv`).
+#' @param kw_eta2_threshold  Minimum Kruskal-Wallis eta-squared to retain a
+#'                           numeric feature.
+#' @param cramers_v_threshold Minimum Cramer's V to retain a categorical feature.
+#' @param cor_threshold      Pairwise |r| above which the second feature in an
+#'                           almost-collinear pair is dropped.
 #' @export
-make_preprocess_fn <- function(data_train) {
-  function(data) {
+make_preprocess_fn <- function(
+    data_train,
+    target_col            = "effect_class",
+    screen                = TRUE,
+    max_missing_rate      = 0.5,
+    freq_ratio_threshold  = 20,
+    unique_pct_threshold  = 0.05,
+    kw_eta2_threshold     = 0.01,
+    cramers_v_threshold   = 0.05,
+    cor_threshold         = 0.95
+) {
+
+  base_transform <- function(data) {
     data |>
       mutate(
-        hu = concentration_ug_L / hc50,
+        hu     = concentration_ug_L / hc50,
         hu_log = log(hu)
-        )
+      )
+  }
+
+  cols_to_drop <- LOGICAL_EXCLUSIONS
+
+  if (screen) {
+    train_t <- base_transform(data_train)
+
+    # Exclude logical exclusions + target from all screening passes
+    screen_data <- select(train_t, -any_of(c(LOGICAL_EXCLUSIONS, target_col)))
+    screen_data[[target_col]] <- train_t[[target_col]]
+
+    missing_cols  <- screen_missing(screen_data, target_col, max_missing_rate)
+    nzv_cols      <- screen_nzv(
+      select(screen_data, -any_of(missing_cols)),
+      target_col, freq_ratio_threshold, unique_pct_threshold
+    )
+    low_assoc_cols <- screen_low_association(
+      select(screen_data, -any_of(c(missing_cols, nzv_cols))),
+      target_col, kw_eta2_threshold, cramers_v_threshold
+    )
+    collinear_cols <- screen_collinear(
+      select(screen_data, -any_of(c(missing_cols, nzv_cols, low_assoc_cols))),
+      target_col, cor_threshold
+    )
+
+    report_dropped <- function(label, cols) {
+      if (length(cols) > 0L)
+        message(sprintf("[feature screening] %-20s dropped: %s",
+                        label, paste(cols, collapse = ", ")))
+    }
+    report_dropped("logical exclusions", LOGICAL_EXCLUSIONS)
+    report_dropped("high missing",       missing_cols)
+    report_dropped("near-zero variance", nzv_cols)
+    report_dropped("low association",    low_assoc_cols)
+    report_dropped("collinear",          collinear_cols)
+
+    cols_to_drop <- unique(c(
+      cols_to_drop,
+      missing_cols,
+      nzv_cols,
+      low_assoc_cols,
+      collinear_cols
+    ))
+  }
+
+  function(data) {
+    data |>
+      base_transform() |>
+      select(-any_of(cols_to_drop))
   }
 }
