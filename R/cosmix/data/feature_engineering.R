@@ -1,5 +1,5 @@
 box::use(
-  dplyr[mutate, select, any_of],
+  dplyr[mutate, select, any_of, case_when, coalesce],
   stats[kruskal.test, chisq.test, var, cor]
 )
 
@@ -156,6 +156,14 @@ make_preprocess_fn <- function(
   base_transform <- function(data) {
     data |>
       mutate(
+        hc50_ssdbuilder = case_when(
+          pesticide_type == "herbicide" ~ min(hc50_chronic_ec50, hc50_chronic_ec10_noec, na.rm = TRUE),
+          TRUE ~ coalesce(hc50_acute, hc50_chronic)
+          ),
+        hc50_ssdbuilder = ifelse(is.infinite(hc50_ssdbuilder), NA, hc50_ssdbuilder),
+        
+        hc50   = coalesce(hc50_ssdbuilder, hc50_perpest),
+        
         hu     = concentration_ug_L / hc50,
         hu_log = log(hu)
       )

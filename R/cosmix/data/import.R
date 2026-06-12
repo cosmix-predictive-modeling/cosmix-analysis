@@ -1,11 +1,6 @@
-box::use(
-  dplyr[select, inner_join],
-  cosmix.data[cosmix_cases, cosmix_pesticides]
-)
+box::use(cosmix.data[cosmix_cases])
 
 #' @export
 import <- function() {
-  cosmix_cases |>
-    select(-c(pesticide, pesticide_type)) |>
-    inner_join(cosmix_pesticides, by = "casrn")
+  cosmix_cases
 }
