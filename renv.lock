@@ -1509,7 +1509,7 @@
       "RemoteRepo": "cosmix-data",
       "RemoteUsername": "cosmix-predictive-modeling",
       "RemoteRef": "HEAD",
-      "RemoteSha": "4429748d7aba6cae634bb2b2097a0fad6b790fab",
+      "RemoteSha": "52a87960a1efbbb71812eb503b143bebb1db2ae6",
       "NeedsCompilation": "no",
       "Author": "Valerio Gherardi [aut, cre] (ORCID: <https://orcid.org/0000-0002-8215-3013>)",
       "Maintainer": "Valerio Gherardi <vgherard840@gmail.com>"
