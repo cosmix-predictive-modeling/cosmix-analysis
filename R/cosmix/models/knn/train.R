@@ -12,7 +12,6 @@
 train <- function(X,
                   y,
                   metric         = c("lmnn", "nca", "standardize", "none"),
-                  classical      = FALSE,
                   weighted       = TRUE,
                   k_lmnn         = 5,
                   kmax           = 30,
@@ -27,11 +26,6 @@ train <- function(X,
   box::use(kknn[train.kknn])
   
   metric <- match.arg(metric)
-  
-  if (classical) {
-    metric   <- "none"
-    weighted <- FALSE
-  }
   
   if (!weighted) {
     kernel <- "rectangular"
@@ -82,23 +76,22 @@ train <- function(X,
   }
   
   if (metric == "nca") {
+    nca_optimizer <- if (optimizer %in% c("sgd", "lbfgs")) optimizer else "lbfgs"
+    
     box::use(mlpack[nca])
     
     mm <- nca(
       input           = X_dense,
       labels          = as.matrix(y_i),
-      optimizer       = optimizer,
+      optimizer       = nca_optimizer,
       max_iterations  = max_iterations,
       step_size       = step_size,
       tolerance       = tolerance,
       verbose         = verbose,
       batch_size      = 50,
-      distance        = NA,
       linear_scan     = FALSE,
       normalize       = FALSE,
-      passes          = NA,
-      seed            = NA,
-      update_interval = NA
+      seed            = NA
     )
     
     Z <- mm$transformed_data
@@ -153,8 +146,7 @@ train <- function(X,
       k_lmnn        = if (metric == "lmnn") k_lmnn else NULL,
       k_nn          = k_nn,
       kernel        = kernel,
-      weighted      = weighted,
-      classical     = classical
+      weighted      = weighted
     ),
     class = "cosmix_knn"
   )

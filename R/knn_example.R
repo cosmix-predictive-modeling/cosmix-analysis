@@ -45,7 +45,7 @@ mods$lmnn_weighted <- cosmix$models$knn$train(
   seed           = 7341
 )
 
-# 2. LMNN + unweighted kNN
+ # 2. LMNN + unweighted kNN
 mods$lmnn_unweighted <- cosmix$models$knn$train(
   X              = X_train,
   y              = y_train,
@@ -98,16 +98,6 @@ mods$standardized_unweighted <- cosmix$models$knn$train(
   kmax     = 30,
   seed     = 7341
 )
-
-# 7. Classical kNN: no metric learning, no standardization, no weighting
-mods$classical_knn <- cosmix$models$knn$train(
-  X         = X_train,
-  y         = y_train,
-  classical = TRUE,
-  kmax      = 30,
-  seed      = 7341
-)
-
 
 # -------------------------------------------------------------------------
 # Compare performance
