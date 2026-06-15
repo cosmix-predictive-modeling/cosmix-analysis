@@ -157,7 +157,7 @@ make_preprocess_fn <- function(
     data |>
       mutate(
         hc50_ssdbuilder = case_when(
-          pesticide_type == "herbicide" ~ min(hc50_chronic_ec50, hc50_chronic_ec10_noec, na.rm = TRUE),
+          pesticide_type == "herbicide" ~ pmin(hc50_chronic_ec50, hc50_chronic_ec10_noec, na.rm = TRUE),
           TRUE ~ coalesce(hc50_acute, hc50_chronic)
           ),
         hc50_ssdbuilder = ifelse(is.infinite(hc50_ssdbuilder), NA, hc50_ssdbuilder),

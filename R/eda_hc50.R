@@ -20,7 +20,7 @@ cosmix$data_train |>
     values_to = "hc50_computed",
     names_to = "hc50_type"
   ) |>
-  #filter(hc50_type != "hc50_ssdbuilder") |>
+  filter(hc50_type %in% c("hc50_ssdbuilder", "hc50_ssdbuilder")) |>
   ggplot(aes(x = hc50_perpest, y = hc50_computed / hc50_perpest, color = hc50_type)) +
     geom_point() +
     geom_hline(yintercept = 1) +
