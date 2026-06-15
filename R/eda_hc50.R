@@ -4,9 +4,9 @@ library(dplyr)
 library(ggplot2)
 
 cosmix$data_train |> 
-  filter(pesticide_type == "herbicide") |>
   transmute(
     pesticide,
+    pesticide_type,
     hc50_perpest, 
     hc50_chronic_ec50, 
     hc50_chronic_ec10_noec,
@@ -25,10 +25,10 @@ cosmix$data_train |>
     geom_point() +
     geom_hline(yintercept = 1) +
     theme(legend.position = "bottom") +
-    scale_x_log10() +
+    scale_x_log10("Perpest's HC50 [ug / L]") +
     scale_y_log10() +
+    facet_grid( pesticide_type ~ .) +
     NULL
 
-# TODO: something wrong here with the plot, with the ssdbuilder value
 
 
