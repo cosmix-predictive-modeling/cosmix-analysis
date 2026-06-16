@@ -6,7 +6,7 @@ box::use(
 )
 
 data_raw   <- import()
-data_raw   <- blind(data_raw)
+# data_raw   <- blind(data_raw)
 data_split <- split(data_raw)
 
 preprocess <- make_preprocess_fn(data_split$train, screen = FALSE)
