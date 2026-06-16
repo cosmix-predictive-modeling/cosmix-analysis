@@ -53,6 +53,7 @@ bind_rows(
   cosmix$data_test
   ) |>
   mutate(
+    pesticide_cas,
     na_hc50_ssdbuilder = is.na(hc50_ssdbuilder),
     na_hc50_perpest = is.na(hc50_perpest)
   ) |>
@@ -62,4 +63,16 @@ bind_rows(
     .by = c(na_hc50_ssdbuilder, na_hc50_perpest)
   )
 
+bind_rows(
+  cosmix$data_train,
+  cosmix$data_test
+) |>
+  transmute(
+    pesticide,
+    pesticide_cas,
+    na_hc50_ssdbuilder = is.na(hc50_ssdbuilder),
+    na_hc50_perpest = is.na(hc50_perpest)
+  ) |>
+  filter(na_hc50_ssdbuilder) |>
+  unique()
 
