@@ -14,7 +14,7 @@
 #' @return A `cv.glmnet` object.
 #'
 #' @export
-train <- function(X, y, alpha = 0.5, nfolds = 10, standardize = TRUE, seed = NULL) {
+train <- function(X, y, alpha = 1, nfolds = 10, standardize = TRUE, seed = NULL) {
   box::use(glmnet[cv.glmnet])
   
   if (!is.null(seed)) set.seed(seed)
