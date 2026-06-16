@@ -30,5 +30,36 @@ cosmix$data_train |>
     facet_grid( pesticide_type ~ .) +
     NULL
 
+cosmix$data_train |> 
+  transmute(
+    pesticide,
+    pesticide_type,
+    hc50_perpest, 
+    hc50_ssdbuilder
+  ) |>
+  unique() |>
+  ggplot(aes(x = hc50_perpest, y = hc50_ssdbuilder, color = pesticide_type)) +
+  geom_point() +
+  geom_abline() +
+  geom_smooth(method = "lm") +
+  theme(legend.position = "bottom") +
+  scale_x_log10("Perpest's HC50 [ug / L]") +
+  scale_y_log10("SSDBUILDER's HC50 [ug / L]") +
+  NULL
+
+
+bind_rows(
+  cosmix$data_train,
+  cosmix$data_test
+  ) |>
+  mutate(
+    na_hc50_ssdbuilder = is.na(hc50_ssdbuilder),
+    na_hc50_perpest = is.na(hc50_perpest)
+  ) |>
+  summarize(
+    n_pesticides = n_distinct(pesticide_cas),
+    n_rows = n(),
+    .by = c(na_hc50_ssdbuilder, na_hc50_perpest)
+  )
 
 
