@@ -41,6 +41,23 @@ cosmix$data_train |>
   ggplot(aes(x = hc50_perpest, y = hc50_ssdbuilder, color = pesticide_type)) +
   geom_point() +
   geom_abline() +
+  theme(legend.position = "bottom") +
+  scale_x_log10("Perpest's HC50 [ug / L]") +
+  scale_y_log10("SSDBUILDER HC50 [ug / L]") +
+  NULL
+
+
+cosmix$data_train |> 
+  transmute(
+    pesticide,
+    pesticide_type,
+    hc50_perpest, 
+    hc50_ssdbuilder
+  ) |>
+  unique() |>
+  ggplot(aes(x = hc50_perpest, y = hc50_ssdbuilder, color = pesticide_type)) +
+  geom_point() +
+  geom_abline() +
   geom_smooth(method = "lm") +
   theme(legend.position = "bottom") +
   scale_x_log10("Perpest's HC50 [ug / L]") +
