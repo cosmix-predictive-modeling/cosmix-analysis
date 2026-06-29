@@ -21,31 +21,31 @@ train <- function(X,
                   sizes  = c(2, 4, 6, 8),
                   nfolds = 10,
                   metric = "Accuracy",
-                  seed   = NULL) {
-  box::use(caret[rfe, rfeControl, rfFuncs])
-
-  if (!is.null(seed)) set.seed(seed)
+                  seed   = 840) {
+  box::use(caret[rfe, rfeControl, rfFuncs], withr[with_seed])
 
   X_dense  <- as.matrix(X)
   y_factor <- as.factor(y)
 
-  rfe_profile <- rfe(
-    x          = X_dense,
-    y          = y_factor,
-    sizes      = sizes,
-    rfeControl = rfeControl(functions = rfFuncs, method = "cv", number = nfolds),
-    metric     = metric,
-    method     = "naive_bayes"
-  )
+  withr::with_seed(seed, {
+    rfe_profile <- rfe(
+      x          = X_dense,
+      y          = y_factor,
+      sizes      = sizes,
+      rfeControl = rfeControl(functions = rfFuncs, method = "cv", number = nfolds),
+      metric     = metric,
+      method     = "naive_bayes"
+    )
 
-  structure(
-    list(
-      rfe_profile = rfe_profile,
-      classes     = levels(y_factor),
-      sizes       = sizes,
-      nfolds      = nfolds,
-      metric      = metric
-    ),
-    class = "cosmix_naivebayes"
-  )
+    structure(
+      list(
+        rfe_profile = rfe_profile,
+        classes     = levels(y_factor),
+        sizes       = sizes,
+        nfolds      = nfolds,
+        metric      = metric
+      ),
+      class = "cosmix_naivebayes"
+    )
+  })
 }

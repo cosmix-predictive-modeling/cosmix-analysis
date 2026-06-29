@@ -14,12 +14,11 @@
 #' @return A `cv.glmnet` object.
 #'
 #' @export
-train <- function(X, y, alpha = 1, nfolds = 10, standardize = TRUE, seed = NULL) {
-  box::use(glmnet[cv.glmnet])
+train <- function(X, y, alpha = 1, nfolds = 10, standardize = TRUE, seed = 840) {
+  box::use(glmnet[cv.glmnet], withr[with_seed])
   
-  if (!is.null(seed)) set.seed(seed)
-
-  cv.glmnet(
+  withr::with_seed(seed, {
+    cv.glmnet(
     x            = X,
     y            = y,
     family       = "multinomial",
@@ -27,5 +26,7 @@ train <- function(X, y, alpha = 1, nfolds = 10, standardize = TRUE, seed = NULL)
     type.measure = "class",
     nfolds       = nfolds,
     standardize  = standardize
+    )
+    }
   )
 }
