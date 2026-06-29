@@ -9,7 +9,7 @@ data_raw   <- import()
 # data_raw   <- blind(data_raw)
 data_split <- split(data_raw)
 
-preprocess <- make_preprocess_fn(data_split$train, screen = FALSE)
+preprocess <- make_preprocess_fn(data_split$train, screen = TRUE)
 
 #' @export
 data_train <- preprocess(data_split$train)
