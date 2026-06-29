@@ -1,3 +1,5 @@
+binarize <- function(x) ifelse(x == "0", "0", "1")
+
 #' Predict class labels for new observations.
 #'
 #' @export
@@ -41,23 +43,51 @@ predict_knn <- function(model, newx) {
 
 #' Classification accuracy of a cosmix_knn model.
 #'
+#' @param binarize If TRUE, collapse all non-"0" classes to "1" before
+#'   evaluating (binary effect vs. no-effect).
+#' @param subset Integer index vector to restrict evaluation to a subset of
+#'   rows (e.g. \code{cosmix$test_seen_idx}). NULL uses all rows.
+#'
 #' @export
-accuracy <- function(model, newx, newy) {
-  preds <- predict_knn(model, newx)
-  mean(as.character(preds) == as.character(newy))
+accuracy <- function(model, newx, newy, binarize = FALSE, subset = NULL) {
+  if (!is.null(subset)) {
+    newx <- newx[subset, , drop = FALSE]
+    newy <- newy[subset]
+  }
+  preds <- as.character(predict_knn(model, newx))
+  if (binarize) {
+    preds <- binarize(preds)
+    newy  <- binarize(as.character(newy))
+  }
+  mean(preds == as.character(newy))
 }
 
 
 #' Confusion matrix for a cosmix_knn model.
 #'
+#' @param binarize If TRUE, collapse all non-"0" classes to "1" before
+#'   evaluating (binary effect vs. no-effect).
+#' @param subset Integer index vector to restrict evaluation to a subset of
+#'   rows (e.g. \code{cosmix$test_seen_idx}). NULL uses all rows.
+#'
 #' @export
-confusion_matrix <- function(model, newx, newy) {
+confusion_matrix <- function(model, newx, newy, binarize = FALSE, subset = NULL) {
   box::use(caret[confusionMatrix])
   
-  preds <- predict_knn(model, newx)
-  
-  truth <- factor(newy, levels = model$classes)
-  preds <- factor(preds, levels = model$classes)
-  
-  confusionMatrix(preds, truth)
+  if (!is.null(subset)) {
+    newx <- newx[subset, , drop = FALSE]
+    newy <- newy[subset]
+  }
+
+  preds <- as.character(predict_knn(model, newx))
+
+  if (binarize) {
+    preds <- binarize(preds)
+    newy  <- binarize(as.character(newy))
+    confusionMatrix(factor(preds), factor(newy), positive = "1")
+  } else {
+    truth <- factor(newy,  levels = model$classes)
+    preds <- factor(preds, levels = model$classes)
+    confusionMatrix(preds, truth)
+  }
 }

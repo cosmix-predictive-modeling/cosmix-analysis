@@ -1,3 +1,5 @@
+binarize <- function(x) ifelse(x == "0", "0", "1")
+
 #' Predict class labels for new observations.
 #'
 #' @param model A `"cosmix_naivebayes"` object returned by [train()].
@@ -19,11 +21,23 @@ predict_nb <- function(model, newx) {
 #' @param model A `"cosmix_naivebayes"` object.
 #' @param newx  Model matrix for the evaluation set.
 #' @param newy  True response vector (factor or character).
+#' @param binarize If TRUE, collapse all non-"0" classes to "1" before
+#'   evaluating (binary effect vs. no-effect).
+#' @param subset Integer index vector to restrict evaluation to a subset of
+#'   rows (e.g. \code{cosmix$test_seen_idx}). NULL uses all rows.
 #'
 #' @export
-accuracy <- function(model, newx, newy) {
-  preds <- predict_nb(model, newx)
-  mean(as.character(preds) == as.character(newy))
+accuracy <- function(model, newx, newy, binarize = FALSE, subset = NULL) {
+  if (!is.null(subset)) {
+    newx <- newx[subset, , drop = FALSE]
+    newy <- newy[subset]
+  }
+  preds <- as.character(predict_nb(model, newx))
+  if (binarize) {
+    preds <- binarize(preds)
+    newy  <- binarize(as.character(newy))
+  }
+  mean(preds == as.character(newy))
 }
 
 
@@ -32,10 +46,24 @@ accuracy <- function(model, newx, newy) {
 #' @param model A `"cosmix_naivebayes"` object.
 #' @param newx  Model matrix for the evaluation set.
 #' @param newy  True response vector (factor or character).
+#' @param binarize If TRUE, collapse all non-"0" classes to "1" before
+#'   evaluating (binary effect vs. no-effect).
+#' @param subset Integer index vector to restrict evaluation to a subset of
+#'   rows (e.g. \code{cosmix$test_seen_idx}). NULL uses all rows.
 #'
 #' @export
-confusion_matrix <- function(model, newx, newy) {
+confusion_matrix <- function(model, newx, newy, binarize = FALSE, subset = NULL) {
   box::use(caret[confusionMatrix])
-  preds <- predict_nb(model, newx)
-  confusionMatrix(as.factor(preds), as.factor(newy))
+  if (!is.null(subset)) {
+    newx <- newx[subset, , drop = FALSE]
+    newy <- newy[subset]
+  }
+  preds <- as.character(predict_nb(model, newx))
+  if (binarize) {
+    preds <- binarize(preds)
+    newy  <- binarize(as.character(newy))
+    confusionMatrix(factor(preds), factor(newy), positive = "1")
+  } else {
+    confusionMatrix(as.factor(preds), as.factor(newy))
+  }
 }

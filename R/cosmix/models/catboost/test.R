@@ -1,3 +1,5 @@
+binarize <- function(x) ifelse(x == "0", "0", "1")
+
 #' Predict class labels for new observations.
 #'
 #' @param model  A CatBoost model returned by [train()].
@@ -20,37 +22,78 @@ predict_catboost <- function(model, pool, y) {
 #' @param model A CatBoost model.
 #' @param pool  A CatBoost pool.
 #' @param y     True response vector.
+#' @param binarize If TRUE, collapse all non-"0" classes to "1" before
+#'   evaluating (binary effect vs. no-effect).
+#' @param subset Integer index vector to restrict evaluation to a subset of
+#'   rows (e.g. \code{cosmix$test_seen_idx}). NULL uses all rows.
 #'
 #' @export
-accuracy <- function(model, pool, y) {
-  cm <- confusion_matrix(model, pool, y)
-  sum(diag(cm)) / sum(cm)
+accuracy <- function(model, pool, y, binarize = FALSE, subset = NULL) {
+  box::use(catboost[catboost.predict, catboost.slice])
+
+  class_levels <- levels(as.factor(y))
+  if (!is.null(subset)) {
+    pool <- catboost.slice(pool, subset)
+    y    <- y[subset]
+  }
+
+  pred_raw <- catboost.predict(model, pool, prediction_type = "Class")
+  preds    <- as.character(factor(pred_raw, levels = class_levels))
+
+  if (binarize) {
+    preds <- binarize(preds)
+    y     <- binarize(as.character(y))
+  }
+
+  mean(preds == as.character(y))
 }
 
 
 #' Confusion matrix for a CatBoost model.
 #'
-#' Returns a `table` with dimensions Actual × Predicted, matching the sandbox.
+#' Returns a `table` (Actual x Predicted) in the standard case, or a caret
+#' `confusionMatrix` with `positive = "1"` when `binarize = TRUE`.
 #'
 #' @param model A CatBoost model.
 #' @param pool  A CatBoost pool.
 #' @param y     True response vector.
+#' @param binarize If TRUE, collapse all non-"0" classes to "1" before
+#'   evaluating (binary effect vs. no-effect).
+#' @param subset Integer index vector to restrict evaluation to a subset of
+#'   rows (e.g. \code{cosmix$test_seen_idx}). NULL uses all rows.
 #'
 #' @export
-confusion_matrix <- function(model, pool, y) {
-  pred <- predict_catboost(model, pool, y)
-  table(Actual = y, Predicted = pred)
+confusion_matrix <- function(model, pool, y, binarize = FALSE, subset = NULL) {
+  box::use(catboost[catboost.predict, catboost.slice])
+
+  class_levels <- levels(as.factor(y))
+  if (!is.null(subset)) {
+    pool <- catboost.slice(pool, subset)
+    y    <- y[subset]
+  }
+
+  pred_raw <- catboost.predict(model, pool, prediction_type = "Class")
+  preds    <- as.character(factor(pred_raw, levels = class_levels))
+
+  if (binarize) {
+    box::use(caret[confusionMatrix])
+    preds <- binarize(preds)
+    y     <- binarize(as.character(y))
+    confusionMatrix(factor(preds), factor(y), positive = "1")
+  } else {
+    table(Actual = y, Predicted = preds)
+  }
 }
 
 
 #' Per-class precision and recall from a confusion matrix.
 #'
-#' Assumes the confusion matrix is oriented Actual × Predicted (as returned by
+#' Assumes the confusion matrix is oriented Actual x Predicted (as returned by
 #' [confusion_matrix()]):
 #' - precision(k) = TP / colSum(k)
 #' - recall(k)    = TP / rowSum(k)
 #'
-#' @param cm A confusion matrix table (Actual × Predicted).
+#' @param cm A confusion matrix table (Actual x Predicted).
 #'
 #' @return A data frame with columns `class`, `precision`, and `recall`.
 #'
