@@ -1,5 +1,5 @@
 #' @export
-box::use(./data[data_train, data_test])
+box::use(./data[data_train, data_test, test_seen_idx, test_unseen_idx])
 
 #' @export
 box::use(./models)
