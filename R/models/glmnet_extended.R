@@ -1,0 +1,56 @@
+box::use(R/cosmix)
+
+fml <- effect_class ~ effect_type * endpoint * pesticide_type * pesticide_tmoa * hu_log
+
+
+
+X_train <- cosmix $ models $ glmnet $ create_model_matrix(fml, cosmix$data_train) |>  
+  cosmix $ models $ glmnet $ impute_na_columns ()
+y_train <- cosmix $ data_train $ effect_class
+
+mod <- cosmix $ models $ glmnet $ train(X = X_train, y = y_train)
+plot(mod)
+
+cosmix $ models $ glmnet $ accuracy (model = mod, newx = X_train, newy = y_train)
+cosmix $ models $ glmnet $ confusion_matrix(model = mod, newx = X_train, newy = y_train)
+
+
+
+X_test <- cosmix $ models $ glmnet $ create_model_matrix(fml, cosmix$data_test, template = X_train) |>
+  cosmix $ models $ glmnet $ impute_na_columns(X_train = X_train)
+y_test <- cosmix $ data_test $ effect_class
+
+cosmix $ models $ glmnet $ accuracy (model = mod, newx = X_test, newy = y_test)
+cosmix $ models $ glmnet $ confusion_matrix(model = mod, newx = X_test, newy = y_test)
+
+# Binary reduction
+cosmix $ models $ glmnet $ accuracy (model = mod, newx = X_test, newy = y_test, binarize = TRUE)
+cosmix $ models $ glmnet $ confusion_matrix(model = mod, newx = X_test, newy = y_test, binarize = TRUE)
+
+# Pesticides seen during training
+cosmix$models$glmnet$accuracy(model = mod, newx = X_test, newy = y_test, subset = cosmix$test_seen_idx)
+cosmix$models$glmnet$confusion_matrix(model = mod, newx = X_test, newy = y_test, subset = cosmix$test_seen_idx)
+
+# Pesticides not seen during training
+cosmix$models$glmnet$accuracy(model = mod, newx = X_test, newy = y_test, subset = cosmix$test_unseen_idx)
+cosmix$models$glmnet$confusion_matrix(model = mod, newx = X_test, newy = y_test, subset = cosmix$test_unseen_idx)
+
+# ── Drop one importance ──────────────────────────────────────────────────────
+
+importance <- cosmix $ models $ glmnet $ drop_one_importance(
+  formula = fml, 
+  data_train = cosmix $ data_train,
+  data_test = cosmix $ data_test,
+  y_train = y_train,
+  y_test = y_test
+)
+
+# ── Drop predictor importance ─────────────────────────────────────────────────
+
+predictor_importance <- cosmix $ models $ glmnet $ drop_predictor_importance(
+  formula = fml,
+  data_train = cosmix $ data_train,
+  data_test = cosmix $ data_test,
+  y_train = y_train,
+  y_test = y_test
+)
