@@ -1,10 +1,10 @@
-box::use(../cosmix)
+box::use(R/cosmix)
 
 fml <- effect_class ~ effect_type * endpoint * pesticide_type * hu_log
 
 
 
-X_train <- cosmix $ models $ glmnet $ create_model_matrix(fml, cosmix$data_train) |>
+X_train <- cosmix $ models $ glmnet $ create_model_matrix(fml, cosmix$data_train) |>  
   cosmix $ models $ glmnet $ impute_na_columns ()
 y_train <- cosmix $ data_train $ effect_class
 
