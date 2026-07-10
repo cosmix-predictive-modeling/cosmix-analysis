@@ -44,3 +44,13 @@ importance <- cosmix $ models $ glmnet $ drop_one_importance(
   y_train = y_train,
   y_test = y_test
 )
+
+# ── Drop predictor importance ─────────────────────────────────────────────────
+
+predictor_importance <- cosmix $ models $ glmnet $ drop_predictor_importance(
+  formula = fml,
+  data_train = cosmix $ data_train,
+  data_test = cosmix $ data_test,
+  y_train = y_train,
+  y_test = y_test
+)
