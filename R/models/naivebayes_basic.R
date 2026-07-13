@@ -1,23 +1,6 @@
 box::use(R/cosmix)
 
-fml <- effect_class ~ 1 +
-  endpoint +
-  effect_type +
-  hu_log +
-  pesticide_type +
-
-  pesticide_tmoa +
-  pesticide_molecule_group +
-  pesticide +
-  exposure_type +
-
-  temperature +
-  duration_day +
-  climate +
-  cosm_type +
-  sediment_type +
-  nutrient_add +
-  has_macrophytes
+fml <- effect_class ~ effect_type * endpoint * pesticide_type * hu_log
 
 
 X_train <- cosmix $ models $ naivebayes $ create_model_matrix(fml, cosmix$data_train) |>
