@@ -1,16 +1,25 @@
-box::use(./cosmix)
+box::use(R/cosmix)
 
 fml <- effect_class ~
   1 +
+  
   endpoint +
   effect_type +
-  pesticide +
-  pesticide_type +
-  tmoa +
   hu_log +
-  hydrology +
-  exposition_type +
-  temperature
+  pesticide_type +
+
+  pesticide_tmoa +
+  pesticide_molecule_group +
+  pesticide +
+  exposure_type +
+
+  temperature +
+  duration_day +
+  climate +
+  cosm_type +
+  sediment_type +
+  nutrient_add +
+  has_macrophytes
 
 X_train <- cosmix$models$knn$create_model_matrix(fml, cosmix$data_train) |>
   cosmix$models$knn$impute_na_columns()
@@ -32,7 +41,7 @@ y_test  <- cosmix$data_test$effect_class
 
 mods <- list()
 
-# 1. LMNN + weighted kNN
+# 1. LMNN + weighted kNN (Approx 1h45m!)
 mods$lmnn_weighted <- cosmix$models$knn$train(
   X              = X_train,
   y              = y_train,
