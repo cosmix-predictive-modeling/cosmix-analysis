@@ -2,7 +2,8 @@ box::use(
   ./import[import],
   ./blind[blind],
   ./split[split],
-  ./feature_engineering[make_preprocess_fn]
+  ./feature_engineering[make_preprocess_fn],
+  ./folds[make_pesticide_folds]
 )
 
 data_raw   <- import()
@@ -22,3 +23,6 @@ test_seen_idx   <- which( data_test$pesticide %in% data_train$pesticide)
 
 #' @export
 test_unseen_idx <- which(!data_test$pesticide %in% data_train$pesticide)
+
+#' @export
+make_pesticide_folds <- make_pesticide_folds

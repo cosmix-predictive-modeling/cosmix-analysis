@@ -5,7 +5,7 @@ library(tidyr)
 
 # ── Build folds ───────────────────────────────────────────────────────────────
 
-foldid     <- cosmix $ models $ glmnet $ make_pesticide_folds(cosmix$data_train)
+foldid     <- cosmix $ make_pesticide_folds(cosmix$data_train)
 data_train <- cosmix $ data_train
 
 # ── Classify every pesticide as shared or exclusive ───────────────────────────

@@ -11,7 +11,7 @@ y_train <- cosmix $ data_train $ effect_class
 # ── Pesticide-aware CV folds ──────────────────────────────────────────────────
 # Each fold's validation set contains ~50% pesticides exclusive to that fold
 # (unseen during training) and ~50% pesticides shared with other folds (seen).
-foldid <- cosmix $ models $ glmnet $ make_pesticide_folds(cosmix $ data_train)
+foldid <- cosmix $ make_pesticide_folds(cosmix $ data_train)
 
 mod <- cosmix $ models $ glmnet $ train(X = X_train, y = y_train, foldid = foldid)
 plot(mod)
