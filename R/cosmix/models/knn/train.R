@@ -124,7 +124,7 @@ train <- function(X,
     data    = Z_train,
     kmax    = kmax,
     kernel  = kernel,
-    scale   = FALSE
+    scale   = TRUE
   )
   
   k_nn <- kknn_cv$best.parameters$k

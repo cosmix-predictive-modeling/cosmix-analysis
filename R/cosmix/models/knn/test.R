@@ -34,7 +34,7 @@ predict_knn <- function(model, newx) {
     test    = Z_test,
     k       = model$k_nn,
     kernel  = model$kernel,
-    scale   = FALSE
+    scale   = TRUE
   )
   
   factor(as.character(fitted(fit)), levels = model$classes)

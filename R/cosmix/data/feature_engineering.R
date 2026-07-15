@@ -138,6 +138,14 @@ screen_collinear <- function(data, target_col, cor_threshold = 0.95) {
 #' @param kw_eta2_threshold  Minimum Kruskal-Wallis eta-squared to retain a
 #'                           numeric feature.
 #' @param cramers_v_threshold Minimum Cramer's V to retain a categorical feature.
+#' @param normalize_numeric  If TRUE (default), min-max scale all retained
+#'                           numeric (non-target) columns to \[0, 1\] using
+#'                           training-set min/max.  This is learned from the
+#'                           training data and applied identically to any
+#'                           dataset passed to the returned function, so there
+#'                           is no leakage.  Useful for distance-based models
+#'                           (kNN) where unscaled numeric features dominate;
+#'                           harmless for regularised linear models.
 #' @param cor_threshold      Pairwise |r| above which the second feature in an
 #'                           almost-collinear pair is dropped.
 #' @export
@@ -145,6 +153,7 @@ make_preprocess_fn <- function(
     data_train,
     target_col            = "effect_class",
     screen                = TRUE,
+    normalize_numeric     = TRUE,
     max_missing_rate      = 0.5,
     freq_ratio_threshold  = 20,
     unique_pct_threshold  = 0.05,
@@ -152,6 +161,10 @@ make_preprocess_fn <- function(
     cramers_v_threshold   = 0.05,
     cor_threshold         = 0.95
 ) {
+
+  # We may need the transformed training data both for screening and for
+  # computing normalisation stats, so track it in a single variable.
+  train_t <- NULL
 
   base_transform <- function(data) {
     data |>
@@ -172,7 +185,7 @@ make_preprocess_fn <- function(
   cols_to_drop <- LOGICAL_EXCLUSIONS
 
   if (screen) {
-    train_t <- base_transform(data_train)
+    train_t <- base_transform(data_train)  # nolint: object_overwrite
 
     # Exclude logical exclusions + target from all screening passes
     screen_data <- select(train_t, -any_of(c(LOGICAL_EXCLUSIONS, target_col)))
@@ -212,9 +225,45 @@ make_preprocess_fn <- function(
     ))
   }
 
+  # ---------------------------------------------------------------------------
+  # Numeric normalisation — fitted on training data, applied to any dataset
+  # ---------------------------------------------------------------------------
+  num_scale <- NULL
+
+  if (normalize_numeric) {
+    if (is.null(train_t)) train_t <- base_transform(data_train)
+
+    # Work on the columns that survive screening, excluding the target
+    train_kept <- select(train_t, -any_of(c(cols_to_drop, target_col)))
+    num_cols   <- names(train_kept)[vapply(train_kept, is.numeric, logical(1))]
+
+    if (length(num_cols) > 0L) {
+      col_min   <- vapply(train_kept[num_cols], min, numeric(1), na.rm = TRUE)
+      col_max   <- vapply(train_kept[num_cols], max, numeric(1), na.rm = TRUE)
+      col_range <- col_max - col_min
+      # Constant columns should have been removed by NZV screening, but guard
+      # against zero division just in case.
+      col_range[col_range < .Machine$double.eps] <- 1
+
+      num_scale <- list(cols = num_cols, min = col_min, range = col_range)
+      message(sprintf(
+        "[normalization] min-max scaled %d numeric column(s): %s",
+        length(num_cols), paste(num_cols, collapse = ", ")
+      ))
+    }
+  }
+
   function(data) {
-    data |>
+    result <- data |>
       base_transform() |>
       select(-any_of(cols_to_drop))
+
+    if (!is.null(num_scale)) {
+      for (col in intersect(num_scale$cols, names(result))) {
+        result[[col]] <- (result[[col]] - num_scale$min[[col]]) / num_scale$range[[col]]
+      }
+    }
+
+    result
   }
 }

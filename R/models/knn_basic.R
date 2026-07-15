@@ -1,27 +1,64 @@
 box::use(R/cosmix)
+box::use(
+  dplyr[mutate, select, filter, bind_rows, across, all_of, where],
+  mlpack[preprocess_one_hot_encoding]
+)
 
-fml <- effect_class ~
-  1 +
-  
-  endpoint +
-  effect_type +
-  hu_log +
-  pesticide_type +
+x_cols <- c("endpoint", "effect_type", "hu_log", "pesticide_type", 
+#"pesticide", 
+"pesticide_tmoa")
+y_col  <- "effect_class"
 
-  pesticide_tmoa
+make_factors <- function(df, cols) {
+  df |> mutate(across(all_of(cols), \(x) if (is.character(x)) factor(x) else x))
+}
 
-X_train <- cosmix$models$knn$create_model_matrix(fml, cosmix$data_train) |>
-  cosmix$models$knn$impute_na_columns()
+train_df <- cosmix$data_train |>
+  select(all_of(c(y_col, x_cols))) |>
+  make_factors(x_cols)
 
-X_test <- cosmix$models$knn$create_model_matrix(
-  fml,
-  cosmix$data_test,
-  template = X_train
+test_df <- cosmix$data_test |>
+  select(all_of(c(y_col, x_cols))) |>
+  make_factors(x_cols)
+
+# Ensure consistent factor levels across splits before OHE
+all_df <- bind_rows(
+  train_df |> mutate(.split = "train"),
+  test_df  |> mutate(.split = "test")
 ) |>
-  cosmix$models$knn$impute_na_columns(X_train = X_train)
+  mutate(across(where(is.factor), \(x) factor(x, levels = levels(x))))
 
-y_train <- cosmix$data_train$effect_class
-y_test  <- cosmix$data_test$effect_class
+train_df <- all_df |> filter(.split == "train") |> select(-.split)
+test_df  <- all_df |> filter(.split == "test")  |> select(-.split)
+
+y_train <- factor(train_df[[y_col]])
+y_test  <- factor(test_df[[y_col]])
+
+X_train_df <- train_df |> select(all_of(x_cols))
+X_test_df  <- test_df  |> select(all_of(x_cols))
+
+# Impute NAs in numeric columns using training means (hu_log is already
+# min-max scaled by preprocessing; imputation keeps it in [0, 1])
+num_cols    <- names(X_train_df)[vapply(X_train_df, is.numeric, logical(1))]
+train_means <- vapply(X_train_df[num_cols], mean, numeric(1), na.rm = TRUE)
+for (col in num_cols) {
+  X_train_df[[col]][is.na(X_train_df[[col]])] <- train_means[[col]]
+  X_test_df[[col]][is.na(X_test_df[[col]])]   <- train_means[[col]]
+}
+
+# Bind all splits so OHE produces an identical column layout for both
+X_all_df <- bind_rows(
+  X_train_df |> mutate(.split = "train"),
+  X_test_df  |> mutate(.split = "test")
+)
+
+X_all_ohe <- preprocess_one_hot_encoding(
+  input   = X_all_df |> select(-.split),
+  verbose = FALSE
+)$output
+
+X_train <- X_all_ohe[X_all_df$.split == "train", , drop = FALSE]
+X_test  <- X_all_ohe[X_all_df$.split == "test",  , drop = FALSE]
 
 
 # -------------------------------------------------------------------------
