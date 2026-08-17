@@ -9,10 +9,23 @@
 create_model_matrix <- function(formula, data, template = NULL) {
   box::use(Matrix[sparse.model.matrix, Matrix])
 
-  res <- withr::with_options(
+  mm <- withr::with_options(
     list(na.action = "na.pass"),
-    sparse.model.matrix(formula, data = data)[, -1]
+    sparse.model.matrix(formula, data = data)
   )
+
+  has_intercept <- "(Intercept)" %in% colnames(mm)
+  res <- if (has_intercept) mm[, colnames(mm) != "(Intercept)", drop = FALSE] else mm
+
+  # When the formula has no intercept (~ 0 + ...), the caller is requesting
+  # full one-hot encoding. R's model.matrix still drops one reference level
+  # per factor even without an intercept, so we restore those columns here.
+  # This makes all inter-category L2 distances equal (sqrt(2)), whereas
+  # dummy coding creates an asymmetry where the reference category appears
+  # closer to every other level (distance = 1 vs sqrt(2)).
+  if (!has_intercept) {
+    res <- .restore_reference_cols(res, formula, data)
+  }
 
   if (is.null(template))
     return(res)
@@ -26,6 +39,43 @@ create_model_matrix <- function(formula, data, template = NULL) {
   }
 
   res[, colnames(template), drop = FALSE]
+}
+
+
+# Internal: restore the one reference-category column that R drops per factor
+# when ~ 0 + ... is used.  The reference indicator is simply
+# 1 - rowSums(all other indicators for that factor).
+.restore_reference_cols <- function(mm, formula, data) {
+  box::use(Matrix[Matrix])
+
+  vars <- attr(stats::terms(formula), "term.labels")
+
+  for (var in vars) {
+    x <- data[[var]]
+    if (!is.factor(x) && !is.character(x)) next
+    lvls <- levels(as.factor(x))
+
+    all_names    <- paste0(var, lvls)
+    present_cols <- intersect(all_names, colnames(mm))
+    missing_col  <- setdiff(all_names, colnames(mm))
+
+    if (length(missing_col) != 1L) next  # already full OHE or unexpected
+
+    # Reference indicator = 1 minus the sum of all other level indicators.
+    # NAs propagate naturally: a row with NA in the factor has all-NA
+    # indicator columns, so rowSums returns NA and 1 - NA = NA. Correct.
+    ref_vals <- 1 - Matrix::rowSums(mm[, present_cols, drop = FALSE])
+    ref_col  <- Matrix(as.numeric(ref_vals), nrow = nrow(mm), ncol = 1L, sparse = TRUE)
+    colnames(ref_col) <- missing_col
+
+    # Insert immediately before the first column of this factor's block.
+    first_pos <- min(match(present_cols, colnames(mm)))
+    before    <- if (first_pos > 1L) mm[, seq_len(first_pos - 1L), drop = FALSE] else NULL
+    after     <- mm[, first_pos:ncol(mm), drop = FALSE]
+    mm        <- if (is.null(before)) cbind(ref_col, after) else cbind(before, ref_col, after)
+  }
+
+  mm
 }
 
 

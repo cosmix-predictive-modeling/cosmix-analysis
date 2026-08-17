@@ -35,9 +35,9 @@ train <- function(train_pool,
                   class_weights       = NULL,
                   od_type             = "Iter",
                   od_wait             = 100,
-                  random_seed         = 1,
+                  random_seed         = 840,
                   verbose             = 100) {
-  box::use(catboost[catboost.train])
+  box::use(catboost[catboost.train], withr[with_seed])
 
   params <- list(
     loss_function       = "MultiClass",
@@ -56,9 +56,11 @@ train <- function(train_pool,
     verbose             = verbose
   )
 
-  catboost.train(
-    learn_pool = train_pool,
-    test_pool  = test_pool,
-    params     = params
-  )
+  withr::with_seed(random_seed, {
+    catboost.train(
+      learn_pool = train_pool,
+      test_pool  = test_pool,
+      params     = params
+    )
+  })
 }

@@ -1,5 +1,7 @@
 box::use(stats[predict])
 
+binarize <- function(x) ifelse(x == "0", "0", "1")
+
 #' Classification accuracy of a brmsfit model.
 #'
 #' Derives the predicted class from the posterior mean of the class
@@ -11,18 +13,36 @@ box::use(stats[predict])
 #' @param newy Factor or character vector of true class labels.
 #' @param summary Logical; if `TRUE` (default) uses the posterior mean
 #'   probability for the point prediction.
+#' @param binarize If TRUE, collapse all non-"0" classes to "1" before
+#'   evaluating (binary effect vs. no-effect).
+#' @param subset Integer index vector to restrict evaluation to a subset of
+#'   rows (e.g. \code{cosmix$test_seen_idx}). NULL uses all rows.
 #'
 #' @return A scalar accuracy value in [0, 1].
 #'
 #' @export
-accuracy <- function(model, newdata, newy, summary = TRUE) {
+accuracy <- function(model, newdata, newy, summary = TRUE,
+                     binarize = FALSE, subset = NULL) {
   box::use(brms[posterior_epred])
+
+  # Capture all class levels before any subsetting
+  class_levels <- levels(as.factor(newy))
+
+  if (!is.null(subset)) {
+    newdata <- newdata[subset, , drop = FALSE]
+    newy    <- newy[subset]
+  }
 
   # posterior_epred returns an array [draws x obs x classes]; average over
   # draws to get a [obs x classes] probability matrix.
-  probs <- posterior_epred(model, newdata = newdata, allow_new_levels = TRUE)
+  probs       <- posterior_epred(model, newdata = newdata, allow_new_levels = TRUE)
   mean_probs  <- apply(probs, c(2, 3), mean)
-  pred_labels <- levels(as.factor(newy))[max.col(mean_probs)]
+  pred_labels <- class_levels[max.col(mean_probs)]
+
+  if (binarize) {
+    pred_labels <- binarize(pred_labels)
+    newy        <- binarize(newy)
+  }
 
   mean(pred_labels == newy)
 }
@@ -32,16 +52,34 @@ accuracy <- function(model, newdata, newy, summary = TRUE) {
 #' @param model A `brmsfit` object returned by [train()].
 #' @param newdata A data frame of new observations.
 #' @param newy Factor or character vector of true class labels.
+#' @param binarize If TRUE, collapse all non-"0" classes to "1" before
+#'   evaluating (binary effect vs. no-effect).
+#' @param subset Integer index vector to restrict evaluation to a subset of
+#'   rows (e.g. \code{cosmix$test_seen_idx}). NULL uses all rows.
 #'
 #' @return A `confusionMatrix` object from the caret package.
 #'
 #' @export
-confusion_matrix <- function(model, newdata, newy) {
+confusion_matrix <- function(model, newdata, newy,
+                             binarize = FALSE, subset = NULL) {
   box::use(brms[posterior_epred], caret[confusionMatrix])
 
-  probs <- posterior_epred(model, newdata = newdata, allow_new_levels = TRUE)
-  mean_probs  <- apply(probs, c(2, 3), mean)
-  pred_labels <- levels(as.factor(newy))[max.col(mean_probs)] |> as.factor()
+  class_levels <- levels(as.factor(newy))
 
-  confusionMatrix(pred_labels, as.factor(newy))
+  if (!is.null(subset)) {
+    newdata <- newdata[subset, , drop = FALSE]
+    newy    <- newy[subset]
+  }
+
+  probs       <- posterior_epred(model, newdata = newdata, allow_new_levels = TRUE)
+  mean_probs  <- apply(probs, c(2, 3), mean)
+  pred_labels <- class_levels[max.col(mean_probs)]
+
+  if (binarize) {
+    pred_labels <- binarize(pred_labels)
+    newy        <- binarize(newy)
+    confusionMatrix(factor(pred_labels), factor(newy), positive = "1")
+  } else {
+    confusionMatrix(as.factor(pred_labels), as.factor(newy))
+  }
 }

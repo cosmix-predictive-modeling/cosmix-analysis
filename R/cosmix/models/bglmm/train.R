@@ -26,10 +26,10 @@ train <- function(
     iter    = 2000,
     warmup  = 1000,
     cores   = parallel::detectCores(),
-    seed    = NULL,
+    seed    = 840,
     ...
 ) {
-  box::use(brms[brm, brmsformula, categorical])
+  box::use(brms[brm, brmsformula, categorical], withr[with_seed])
 
   # Extract response and RHS from the supplied formula, then append
   # the reference_id random intercept.
@@ -41,16 +41,18 @@ train <- function(
     )
   )
 
-  brm(
-    formula = full_formula,
-    data    = data,
-    family  = categorical(link = "logit"),
-    chains  = chains,
-    iter    = iter,
-    warmup  = warmup,
-    cores   = cores,
-    seed    = seed,
-    backend = "cmdstanr",
-    ...
-  )
+  withr::with_seed(seed, {
+    brm(
+      formula = full_formula,
+      data    = data,
+      family  = categorical(link = "logit"),
+      chains  = chains,
+      iter    = iter,
+      warmup  = warmup,
+      cores   = cores,
+      seed    = seed,
+      backend = "cmdstanr",
+      ...
+    )
+  })
 }

@@ -17,13 +17,13 @@ train <- function(X,
                   kmax           = 30,
                   regularization = 0.5,
                   kernel         = "triangular",
-                  seed           = NULL,
+                  seed           = 840,
                   optimizer      = "amsgrad",
                   max_iterations = 100000,
                   step_size      = 0.01,
                   tolerance      = 1e-7,
                   verbose        = FALSE) {
-  box::use(kknn[train.kknn])
+  box::use(kknn[train.kknn], withr[with_seed])
   
   metric <- match.arg(metric)
   
@@ -31,8 +31,7 @@ train <- function(X,
     kernel <- "rectangular"
   }
   
-  if (!is.null(seed)) set.seed(seed)
-  
+  withr::with_seed(seed, {
   classes <- levels(as.factor(y))
   y_i     <- as.integer(factor(y, levels = classes))
   
@@ -125,7 +124,7 @@ train <- function(X,
     data    = Z_train,
     kmax    = kmax,
     kernel  = kernel,
-    scale   = FALSE
+    scale   = TRUE
   )
   
   k_nn <- kknn_cv$best.parameters$k
@@ -150,4 +149,5 @@ train <- function(X,
     ),
     class = "cosmix_knn"
   )
+  })
 }

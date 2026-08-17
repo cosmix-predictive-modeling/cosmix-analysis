@@ -8,4 +8,4 @@ box::use(./train[train])
 box::use(./test[accuracy, confusion_matrix])
 
 #' @export
-box::use(./importance[drop_one_importance])
+box::use(./importance[drop_one_importance, drop_predictor_importance])

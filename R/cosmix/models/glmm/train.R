@@ -9,13 +9,14 @@
 #'   The `(1 | reference_id)` random intercept is appended automatically.
 #' @param data A data frame that must contain a `reference_id` column and
 #'   all predictors referenced in `formula`.
+#' @param seed Optional integer seed for reproducibility.
 #' @param ... Additional arguments passed to [glmmTMB::glmmTMB()].
 #'
 #' @return A `glmmTMB` object.
 #'
 #' @export
-train <- function(formula, data, ...) {
-  box::use(glmmTMB[glmmTMB, multinomial])
+train <- function(formula, data, seed = 840, ...) {
+  box::use(glmmTMB[glmmTMB, multinomial], withr[with_seed])
 
   lhs <- deparse(formula[[2]])
   rhs <- deparse(formula[[3]])
@@ -23,10 +24,12 @@ train <- function(formula, data, ...) {
     paste0(lhs, " ~ ", rhs, " + (1 | reference_id)")
   )
 
-  glmmTMB(
-    formula = full_formula,
-    data    = data,
-    family  = multinomial(link = "logit"),
-    ...
-  )
+  withr::with_seed(seed, {
+    glmmTMB(
+      formula = full_formula,
+      data    = data,
+      family  = multinomial(link = "logit"),
+      ...
+    )
+  })
 }
