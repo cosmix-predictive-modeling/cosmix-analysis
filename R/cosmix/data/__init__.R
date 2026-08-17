@@ -1,6 +1,5 @@
 box::use(
   ./import[import],
-  ./blind[blind],
   ./split[split],
   ./feature_engineering[make_preprocess_fn],
   ./folds[make_pesticide_folds]

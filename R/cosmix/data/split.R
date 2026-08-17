@@ -9,7 +9,7 @@ split <- function(data, max_test_combinations = 830, seed = 840) {
   
     test_refs <- data |>
       summarise(
-        n_combinations = n_distinct(pesticide, endpoint, effect_type),
+        n_combinations = n_distinct(pesticide, endpoint),
         .by = reference_id
       ) |>
       arrange(desc(n_combinations)) |>
@@ -17,10 +17,10 @@ split <- function(data, max_test_combinations = 830, seed = 840) {
       with(reference_id)
     
     # TODO: subsample test dataset so that we have just one case per
-    # (reference_id, pesticide, endpoint, effect_type)
+    # (reference_id, pesticide, endpoint)
     train <- data |> filter(!(reference_id %in% test_refs))
     test <- data |> filter(  reference_id %in% test_refs) |>
-      slice_sample(by = c(reference_id, pesticide, endpoint, effect_type), n = 1)
+      slice_sample(by = c(reference_id, pesticide, endpoint), n = 1)
     
     list(
       train = train,

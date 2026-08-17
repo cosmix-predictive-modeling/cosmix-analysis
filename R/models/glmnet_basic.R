@@ -1,6 +1,4 @@
-box::use(R/cosmix)
-
-fml <- effect_class ~ effect_type * endpoint * pesticide_type * hu_log
+fml <- effect_class ~ endpoint * pesticide_type * hu_log
 
 
 

@@ -196,31 +196,47 @@ make_preprocess_fn <- function(
       select(screen_data, -any_of(missing_cols)),
       target_col, freq_ratio_threshold, unique_pct_threshold
     )
-    low_assoc_cols <- screen_low_association(
-      select(screen_data, -any_of(c(missing_cols, nzv_cols))),
-      target_col, kw_eta2_threshold, cramers_v_threshold
-    )
-    collinear_cols <- screen_collinear(
-      select(screen_data, -any_of(c(missing_cols, nzv_cols, low_assoc_cols))),
-      target_col, cor_threshold
-    )
-
+    
+    
     report_dropped <- function(label, cols) {
       if (length(cols) > 0L)
         message(sprintf("[feature screening] %-20s dropped: %s",
                         label, paste(cols, collapse = ", ")))
     }
+    
+    # 
+    # Avoid: potential mistake by screening variables with no marginal association,
+    # but large association via interactions!
+    # NB: If you want to re-enable this screening, you should also uncomment
+    # several lines below!
+    # 
+    # low_assoc_cols <- screen_low_association(
+    #   select(screen_data, -any_of(c(missing_cols, nzv_cols))),
+    #   target_col, kw_eta2_threshold, cramers_v_threshold
+    # )
+    # report_dropped("low association",    low_assoc_cols)
+    # 
+    collinear_cols <- screen_collinear(
+      select(screen_data, -any_of(c(
+        missing_cols, 
+        nzv_cols 
+        #low_assoc_cols
+        ))),
+      target_col, cor_threshold
+    )
+
+
     report_dropped("logical exclusions", LOGICAL_EXCLUSIONS)
     report_dropped("high missing",       missing_cols)
     report_dropped("near-zero variance", nzv_cols)
-    report_dropped("low association",    low_assoc_cols)
+    
     report_dropped("collinear",          collinear_cols)
 
     cols_to_drop <- unique(c(
       cols_to_drop,
       missing_cols,
       nzv_cols,
-      low_assoc_cols,
+      # low_assoc_cols,
       collinear_cols
     ))
   }
