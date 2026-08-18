@@ -1,4 +1,3 @@
-box::use(R/cosmix)
 library(ggplot2)
 library(dplyr)
 library(tidyr)
@@ -99,8 +98,8 @@ fold_stats |>
 # training set has a comparable signal from that compound.
 
 data_train |>
-  filter(pesticide %in% shared_pests) |>
   mutate(fold = foldid) |>
+  filter(pesticide %in% shared_pests) |>
   count(pesticide, fold) |>
   ggplot(aes(x = factor(fold), y = n)) +
   geom_col(fill = "#4E79A7", width = 0.7) +

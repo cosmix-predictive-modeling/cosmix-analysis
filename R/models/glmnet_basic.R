@@ -18,10 +18,10 @@ cosmix $ models $ glmnet $ accuracy (model = mod, newx = X_train, newy = y_train
 cosmix $ models $ glmnet $ confusion_matrix(model = mod, newx = X_train, newy = y_train)
 
 
-
 X_test <- cosmix $ models $ glmnet $ create_model_matrix(fml, cosmix$data_test, template = X_train) |>
   cosmix $ models $ glmnet $ impute_na_columns(X_train = X_train)
 y_test <- cosmix $ data_test $ effect_class
+
 
 cosmix $ models $ glmnet $ accuracy (model = mod, newx = X_test, newy = y_test)
 cosmix $ models $ glmnet $ confusion_matrix(model = mod, newx = X_test, newy = y_test)
@@ -30,13 +30,28 @@ cosmix $ models $ glmnet $ confusion_matrix(model = mod, newx = X_test, newy = y
 cosmix $ models $ glmnet $ accuracy (model = mod, newx = X_test, newy = y_test, binarize = TRUE)
 cosmix $ models $ glmnet $ confusion_matrix(model = mod, newx = X_test, newy = y_test, binarize = TRUE)
 
-# Pesticides seen during training
-cosmix$models$glmnet$accuracy(model = mod, newx = X_test, newy = y_test, subset = cosmix$test_seen_idx)
-cosmix$models$glmnet$confusion_matrix(model = mod, newx = X_test, newy = y_test, subset = cosmix$test_seen_idx)
+# # Pesticides seen during training
+# cosmix$models$glmnet$accuracy(model = mod, newx = X_test, newy = y_test, subset = cosmix$test_seen_idx)
+# cosmix$models$glmnet$confusion_matrix(model = mod, newx = X_test, newy = y_test, subset = cosmix$test_seen_idx)
+# 
+# # Pesticides not seen during training
+# cosmix$models$glmnet$accuracy(model = mod, newx = X_test, newy = y_test, subset = cosmix$test_unseen_idx)
+# cosmix$models$glmnet$confusion_matrix(model = mod, newx = X_test, newy = y_test, subset = cosmix$test_unseen_idx)
 
-# Pesticides not seen during training
-cosmix$models$glmnet$accuracy(model = mod, newx = X_test, newy = y_test, subset = cosmix$test_unseen_idx)
-cosmix$models$glmnet$confusion_matrix(model = mod, newx = X_test, newy = y_test, subset = cosmix$test_unseen_idx)
+
+
+X_test_all <- cosmix $ models $ glmnet $ create_model_matrix(fml, cosmix$data_test_all, template = X_train) |>
+  cosmix $ models $ glmnet $ impute_na_columns(X_train = X_train)
+y_test_all <- cosmix $ data_test_all$ effect_class
+
+
+cosmix $ models $ glmnet $ accuracy (model = mod, newx = X_test_all, newy = y_test_all)
+cosmix $ models $ glmnet $ confusion_matrix(model = mod, newx = X_test_all, newy = y_test_all)
+
+# Binary reduction
+cosmix $ models $ glmnet $ accuracy (model = mod, newx = X_test_all, newy = y_test_all, binarize = TRUE)
+cosmix $ models $ glmnet $ confusion_matrix(model = mod, newx = X_test_all, newy = y_test_all, binarize = TRUE)
+
 
 # ── Drop one importance ──────────────────────────────────────────────────────
 
@@ -45,7 +60,9 @@ importance <- cosmix $ models $ glmnet $ drop_one_importance(
   data_train = cosmix $ data_train,
   data_test = cosmix $ data_test,
   y_train = y_train,
-  y_test = y_test
+  y_test = y_test,
+  baseline_train = cosmix $ models $ glmnet $ accuracy (model = mod, newx = X_train, newy = y_train),
+  baseline_test = cosmix $ models $ glmnet $ accuracy (model = mod, newx = X_test, newy = y_test)
 )
 
 # ── Drop predictor importance ─────────────────────────────────────────────────
@@ -55,5 +72,7 @@ predictor_importance <- cosmix $ models $ glmnet $ drop_predictor_importance(
   data_train = cosmix $ data_train,
   data_test = cosmix $ data_test,
   y_train = y_train,
-  y_test = y_test
+  y_test = y_test,
+  baseline_train = cosmix $ models $ glmnet $ accuracy (model = mod, newx = X_train, newy = y_train),
+  baseline_test = cosmix $ models $ glmnet $ accuracy (model = mod, newx = X_test, newy = y_test)
 )

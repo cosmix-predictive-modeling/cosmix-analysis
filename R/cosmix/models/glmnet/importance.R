@@ -46,21 +46,6 @@ drop_one_importance <- function(formula,
   formula_terms <- attr(terms(formula), "term.labels")
   response      <- deparse(formula[[2]])
 
-  # Compute baselines from the full model if not provided
-  if (is.null(baseline_train) || is.null(baseline_test)) {
-    X_full_train <- create_model_matrix(formula, data_train) |>
-      impute_na_columns ()
-    X_full_test  <- create_model_matrix(formula, data_test, template = X_full_train) |>
-      impute_na_columns ()
-
-    full_model <- train(X_full_train, y_train, alpha = alpha, nfolds = nfolds, seed = seed)
-
-    if (is.null(baseline_train))
-      baseline_train <- accuracy(full_model, X_full_train, y_train)
-    if (is.null(baseline_test))
-      baseline_test  <- accuracy(full_model, X_full_test, y_test)
-  }
-
   result <- data.frame(
     dropped_term     = formula_terms,
     importance_train = NA_real_,
@@ -77,7 +62,7 @@ drop_one_importance <- function(formula,
     X_j_train <- create_model_matrix(fml_j, data_train) |>
       impute_na_columns ()
     X_j_test  <- create_model_matrix(fml_j, data_test, template = X_j_train) |>
-      impute_na_columns ()
+      impute_na_columns (X_train = X_j_train)
 
     mod_j <- train(X_j_train, y_train, alpha = alpha, nfolds = nfolds, seed = seed)
 
@@ -143,21 +128,6 @@ drop_predictor_importance <- function(formula,
   # Base predictors are terms without ':'
   predictors <- all_terms[!grepl(":", all_terms, fixed = TRUE)]
 
-  # Compute baselines from the full model if not provided
-  if (is.null(baseline_train) || is.null(baseline_test)) {
-    X_full_train <- create_model_matrix(formula, data_train) |>
-      impute_na_columns()
-    X_full_test  <- create_model_matrix(formula, data_test, template = X_full_train) |>
-      impute_na_columns()
-
-    full_model <- train(X_full_train, y_train, alpha = alpha, nfolds = nfolds, seed = seed)
-
-    if (is.null(baseline_train))
-      baseline_train <- accuracy(full_model, X_full_train, y_train)
-    if (is.null(baseline_test))
-      baseline_test  <- accuracy(full_model, X_full_test, y_test)
-  }
-
   result <- data.frame(
     dropped_predictor = predictors,
     n_terms_dropped   = NA_integer_,
@@ -187,7 +157,7 @@ drop_predictor_importance <- function(formula,
     X_j_train <- create_model_matrix(fml_j, data_train) |>
       impute_na_columns()
     X_j_test  <- create_model_matrix(fml_j, data_test, template = X_j_train) |>
-      impute_na_columns()
+      impute_na_columns(X_train = X_j_train)
 
     mod_j <- train(X_j_train, y_train, alpha = alpha, nfolds = nfolds, seed = seed)
 
