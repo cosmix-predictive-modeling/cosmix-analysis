@@ -18,6 +18,9 @@ data_train <- preprocess(data_split$train)
 data_test <- preprocess(data_split$test)
 
 #' @export
+data_test_all <- preprocess(data_split$test_all)
+
+#' @export
 test_seen_idx   <- which( data_test$pesticide %in% data_train$pesticide)
 
 #' @export
