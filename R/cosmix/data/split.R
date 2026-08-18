@@ -1,6 +1,7 @@
 box::use(
-  dplyr[summarise, n_distinct, arrange, filter, desc, slice_sample],
-  withr[with_seed]
+  dplyr[summarise, n_distinct, n, arrange, filter, desc, slice_sample],
+  withr[with_seed],
+  stats[rnorm]
   )
 
 #' Keep only the rows with the minimum and maximum tested concentration
@@ -23,8 +24,8 @@ split <- function(data, max_test_combinations = 250, seed = 840) {
         n_combinations = n_distinct(pesticide, endpoint),
         .by = reference_id
       ) |>
-      arrange(desc(n_combinations)) |>
-      #arrange(rnorm(n())) |>
+      #arrange(desc(n_combinations)) |>
+      arrange(rnorm(n())) |>
       filter(cumsum(n_combinations) <= max_test_combinations) |>
       with(reference_id)
     
