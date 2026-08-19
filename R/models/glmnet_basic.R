@@ -40,29 +40,31 @@ cosmix $ models $ glmnet $ confusion_matrix(model = mod, newx = X_test, newy = y
 
 
 
-X_test_all <- cosmix $ models $ glmnet $ create_model_matrix(fml, cosmix$data_test_all, template = X_train) |>
-  cosmix $ models $ glmnet $ impute_na_columns(X_train = X_train)
-y_test_all <- cosmix $ data_test_all$ effect_class
+# X_test_all <- cosmix $ models $ glmnet $ create_model_matrix(fml, cosmix$data_test_all, template = X_train) |>
+#   cosmix $ models $ glmnet $ impute_na_columns(X_train = X_train)
+# y_test_all <- cosmix $ data_test_all$ effect_class
 
 
-cosmix $ models $ glmnet $ accuracy (model = mod, newx = X_test_all, newy = y_test_all)
-cosmix $ models $ glmnet $ confusion_matrix(model = mod, newx = X_test_all, newy = y_test_all)
+# cosmix $ models $ glmnet $ accuracy (model = mod, newx = X_test_all, newy = y_test_all)
+# cosmix $ models $ glmnet $ confusion_matrix(model = mod, newx = X_test_all, newy = y_test_all)
 
-# Binary reduction
-cosmix $ models $ glmnet $ accuracy (model = mod, newx = X_test_all, newy = y_test_all, binarize = TRUE)
-cosmix $ models $ glmnet $ confusion_matrix(model = mod, newx = X_test_all, newy = y_test_all, binarize = TRUE)
+# # Binary reduction
+# cosmix $ models $ glmnet $ accuracy (model = mod, newx = X_test_all, newy = y_test_all, binarize = TRUE)
+# cosmix $ models $ glmnet $ confusion_matrix(model = mod, newx = X_test_all, newy = y_test_all, binarize = TRUE)
 
 
 # ── Drop one importance ──────────────────────────────────────────────────────
 
-importance <- cosmix $ models $ glmnet $ drop_one_importance(
+term_importance <- cosmix $ models $ glmnet $ drop_one_importance(
   formula = fml, 
   data_train = cosmix $ data_train,
   data_test = cosmix $ data_test,
   y_train = y_train,
   y_test = y_test,
   baseline_train = cosmix $ models $ glmnet $ accuracy (model = mod, newx = X_train, newy = y_train),
-  baseline_test = cosmix $ models $ glmnet $ accuracy (model = mod, newx = X_test, newy = y_test)
+  baseline_test = cosmix $ models $ glmnet $ accuracy (model = mod, newx = X_test, newy = y_test),
+  alpha = 1,
+  foldid = foldid
 )
 
 # ── Drop predictor importance ─────────────────────────────────────────────────
@@ -74,5 +76,7 @@ predictor_importance <- cosmix $ models $ glmnet $ drop_predictor_importance(
   y_train = y_train,
   y_test = y_test,
   baseline_train = cosmix $ models $ glmnet $ accuracy (model = mod, newx = X_train, newy = y_train),
-  baseline_test = cosmix $ models $ glmnet $ accuracy (model = mod, newx = X_test, newy = y_test)
+  baseline_test = cosmix $ models $ glmnet $ accuracy (model = mod, newx = X_test, newy = y_test),
+  alpha = 1,
+  foldid = foldid
 )
