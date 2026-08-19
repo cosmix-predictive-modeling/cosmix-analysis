@@ -35,6 +35,7 @@ drop_one_importance <- function(formula,
                                 baseline_test  = NULL,
                                 alpha          = 0.5,
                                 nfolds         = 10,
+                                foldid         = NULL,
                                 seed           = NULL) {
   box::use(
     ./utils[create_model_matrix, impute_na_columns], 
@@ -64,7 +65,8 @@ drop_one_importance <- function(formula,
     X_j_test  <- create_model_matrix(fml_j, data_test, template = X_j_train) |>
       impute_na_columns (X_train = X_j_train)
 
-    mod_j <- train(X_j_train, y_train, alpha = alpha, nfolds = nfolds, seed = seed)
+    mod_j <- train(X_j_train, y_train, alpha = alpha, nfolds = nfolds,
+                   foldid = foldid, seed = seed)
 
     result$importance_train[j] <- baseline_train - accuracy(mod_j, X_j_train, y_train)
     result$importance_test[j]  <- baseline_test  - accuracy(mod_j, X_j_test,  y_test)
@@ -114,6 +116,7 @@ drop_predictor_importance <- function(formula,
                                       baseline_test  = NULL,
                                       alpha          = 0.5,
                                       nfolds         = 10,
+                                      foldid         = NULL,
                                       seed           = NULL) {
   box::use(
     ./utils[create_model_matrix, impute_na_columns],
@@ -159,7 +162,8 @@ drop_predictor_importance <- function(formula,
     X_j_test  <- create_model_matrix(fml_j, data_test, template = X_j_train) |>
       impute_na_columns(X_train = X_j_train)
 
-    mod_j <- train(X_j_train, y_train, alpha = alpha, nfolds = nfolds, seed = seed)
+    mod_j <- train(X_j_train, y_train, alpha = alpha, nfolds = nfolds,
+                   foldid = foldid, seed = seed)
 
     result$importance_train[j] <- baseline_train - accuracy(mod_j, X_j_train, y_train)
     result$importance_test[j]  <- baseline_test  - accuracy(mod_j, X_j_test,  y_test)
