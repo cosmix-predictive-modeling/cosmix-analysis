@@ -31,7 +31,8 @@ split <- function(data, max_test_combinations = 250, seed = 840) {
     
     train <- data |> 
       filter(!(reference_id %in% test_refs)) |> 
-      keep_min_max_concentration()
+      # keep_min_max_concentration() |>
+      identity()
     
     test_all <- data |> filter(  reference_id %in% test_refs)
     
