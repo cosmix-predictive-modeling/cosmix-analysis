@@ -1,12 +1,12 @@
-box::use(R/cosmix)
 box::use(
   dplyr[mutate, select, filter, bind_rows, across, all_of, where],
   mlpack[preprocess_one_hot_encoding]
 )
 
-x_cols <- c("endpoint", "effect_type", "hu_log", "pesticide_type", 
-#"pesticide", 
+x_cols <- c("endpoint", "hu_log", "pesticide_type", 
+"pesticide", 
 "pesticide_tmoa")
+
 y_col  <- "effect_class"
 
 make_factors <- function(df, cols) {
@@ -92,26 +92,26 @@ mods$lmnn_unweighted <- cosmix$models$knn$train(
   seed           = 7341
 )
 
-# 3. NCA + weighted kNN
-mods$nca_weighted <- cosmix$models$knn$train(
-  X              = X_train,
-  y              = y_train,
-  metric         = "nca",
-  weighted       = TRUE,
-  kmax           = 30,
-  kernel         = "triangular",
-  seed           = 7341
-)
+# # 3. NCA + weighted kNN
+# mods$nca_weighted <- cosmix$models$knn$train(
+#   X              = X_train,
+#   y              = y_train,
+#   metric         = "nca",
+#   weighted       = TRUE,
+#   kmax           = 30,
+#   kernel         = "triangular",
+#   seed           = 7341
+# )
 
-# 4. NCA + unweighted kNN
-mods$nca_unweighted <- cosmix$models$knn$train(
-  X              = X_train,
-  y              = y_train,
-  metric         = "nca",
-  weighted       = FALSE,
-  kmax           = 30,
-  seed           = 7341
-)
+# # 4. NCA + unweighted kNN
+# mods$nca_unweighted <- cosmix$models$knn$train(
+#   X              = X_train,
+#   y              = y_train,
+#   metric         = "nca",
+#   weighted       = FALSE,
+#   kmax           = 30,
+#   seed           = 7341
+# )
 
 # 5. Standardized kNN + weighted
 mods$standardized_weighted <- cosmix$models$knn$train(
@@ -147,8 +147,8 @@ results <- data.frame(
     mods,
     \(m) cosmix$models$knn$accuracy(m, X_train, y_train),
     numeric(1)
-  ),
-  test_accuracy = vapply(
+  )
+  ,test_accuracy = vapply(
     mods,
     \(m) cosmix$models$knn$accuracy(m, X_test, y_test),
     numeric(1)
