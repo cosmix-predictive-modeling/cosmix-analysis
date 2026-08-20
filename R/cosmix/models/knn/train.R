@@ -98,11 +98,17 @@ train <- function(X,
   }
   
   if (metric == "standardize") {
+    # Only z-score non-binary columns (i.e. numeric features such as hu_log).
+    # Binary OHE columns are left on their natural 0 / 1 scale.
+    is_binary <- apply(X_dense, 2, function(x) all(x[!is.na(x)] %in% c(0, 1)))
+
     center <- colMeans(X_dense, na.rm = TRUE)
     scale  <- apply(X_dense, 2, stats::sd, na.rm = TRUE)
-    
+
+    center[is_binary] <- 0
+    scale[is_binary]  <- 1
     scale[is.na(scale) | scale == 0] <- 1
-    
+
     Z <- sweep(X_dense, 2, center, "-")
     Z <- sweep(Z, 2, scale, "/")
   }
@@ -124,7 +130,7 @@ train <- function(X,
     data    = Z_train,
     kmax    = kmax,
     kernel  = kernel,
-    scale   = TRUE
+    scale   = FALSE
   )
   
   k_nn <- kknn_cv$best.parameters$k

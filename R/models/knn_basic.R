@@ -37,13 +37,19 @@ y_test  <- factor(test_df[[y_col]])
 X_train_df <- train_df |> select(all_of(x_cols))
 X_test_df  <- test_df  |> select(all_of(x_cols))
 
-# Impute NAs in numeric columns using training means (hu_log is already
-# min-max scaled by preprocessing; imputation keeps it in [0, 1])
+# Impute NAs then z-score numeric columns (only hu_log) using training
+# statistics. OHE-encoded categoricals are left on their natural 0 / 1 scale.
 num_cols    <- names(X_train_df)[vapply(X_train_df, is.numeric, logical(1))]
 train_means <- vapply(X_train_df[num_cols], mean, numeric(1), na.rm = TRUE)
+train_sds   <- vapply(X_train_df[num_cols], sd,   numeric(1), na.rm = TRUE)
+train_sds[is.na(train_sds) | train_sds == 0] <- 1
+
 for (col in num_cols) {
   X_train_df[[col]][is.na(X_train_df[[col]])] <- train_means[[col]]
   X_test_df[[col]][is.na(X_test_df[[col]])]   <- train_means[[col]]
+
+  X_train_df[[col]] <- (X_train_df[[col]] - train_means[[col]]) / train_sds[[col]]
+  X_test_df[[col]]  <- (X_test_df[[col]]  - train_means[[col]]) / train_sds[[col]]
 }
 
 # Bind all splits so OHE produces an identical column layout for both
