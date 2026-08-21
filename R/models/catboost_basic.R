@@ -62,10 +62,11 @@ cw <- cosmix $ models $ catboost $ compute_class_weights(y_train)
 
 # --------------------------- 4) Train ----------------------
 
-mod <- cosmix $ models $ catboost $ train(
-  train_pool = train_pool,
-  test_pool  = NULL
-)
+# mod <- cosmix $ models $ catboost $ train(
+#   train_pool = train_pool,
+#   test_pool  = NULL
+# )
+mod <- catboost::catboost.load_model("exports/catboost_basic")
 
 # --------------------------- 5) Predict + confusion matrices ----------------------
 
@@ -79,3 +80,6 @@ cosmix $ models $ catboost $ accuracy(mod, test_pool, y_test, binarize = TRUE)
 cosmix $ models $ catboost $ precision_recall(
   cosmix $ models $ catboost $ confusion_matrix(mod, test_pool, y_test, binarize = TRUE)$table
 )
+
+# Export model output to RDS
+# catboost::catboost.save_model(mod, "exports/catboost_basic")
