@@ -3,9 +3,7 @@ box::use(
   mlpack[preprocess_one_hot_encoding]
 )
 
-x_cols <- c("endpoint", "hu_log", "pesticide_type", 
-"pesticide", 
-"pesticide_tmoa")
+x_cols <- c("endpoint", "hu_log", "pesticide_type")
 
 y_col  <- "effect_class"
 
