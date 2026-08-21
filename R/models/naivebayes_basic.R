@@ -1,4 +1,7 @@
-fml <- effect_class ~ endpoint + pesticide_type + hu_log
+fml <- effect_class ~ 
+  endpoint + 
+  pesticide_type + 
+  hu_log
 
 # ── Pesticide-aware CV folds ──────────────────────────────────────────────────
 foldid <- cosmix $ make_pesticide_folds(cosmix $ data_train)
@@ -7,7 +10,7 @@ foldid <- cosmix $ make_pesticide_folds(cosmix $ data_train)
 mod <- cosmix $ models $ naivebayes $ train(
   formula = fml,
   data    = cosmix $ data_train,
-  sizes   = c(1, 2, 3),
+  sizes   = c(1, 2, 3, 4, 5, 6, 7, 8),
   foldid  = foldid,
   metric  = "Accuracy",
   seed    = 4819
