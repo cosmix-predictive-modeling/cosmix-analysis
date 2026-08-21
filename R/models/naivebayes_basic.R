@@ -1,34 +1,23 @@
-box::use(R/cosmix)
-
-fml <- effect_class ~ effect_type * endpoint * pesticide_type * hu_log
-
-
-X_train <- cosmix $ models $ naivebayes $ create_model_matrix(fml, cosmix$data_train) |>
-  cosmix $ models $ naivebayes $ impute_na_columns()
-X_test  <- cosmix $ models $ naivebayes $ create_model_matrix(fml, cosmix$data_test, template = X_train) |>
-  cosmix $ models $ naivebayes $ impute_na_columns(X_train = X_train)
-y_train <- cosmix $ data_train $ effect_class
-y_test  <- cosmix $ data_test  $ effect_class
+fml <- effect_class ~ endpoint + pesticide_type + hu_log
 
 # ── Pesticide-aware CV folds ──────────────────────────────────────────────────
-# Converted to caret's index / indexOut format for rfeControl().
 foldid <- cosmix $ make_pesticide_folds(cosmix $ data_train)
 
-# Train: Naive Bayes with RFE to select the optimal feature subset.
+# Train: Naive Bayes with filter-ranked feature selection and CV size tuning.
 mod <- cosmix $ models $ naivebayes $ train(
-  X      = X_train,
-  y      = y_train,
-  sizes  = c(2, 4, 6, 8),
-  foldid = foldid,
-  metric = "Accuracy",
-  seed   = 4819
+  formula = fml,
+  data    = cosmix $ data_train,
+  sizes   = c(2, 4, 6, 8),
+  foldid  = foldid,
+  metric  = "Accuracy",
+  seed    = 4819
 )
 
-print(mod$rfe_profile)
+print(mod$cv_accuracy)
 
 
-cosmix $ models $ naivebayes $ accuracy(model = mod, newx = X_train, newy = y_train)
-cosmix $ models $ naivebayes $ accuracy(model = mod, newx = X_test,  newy = y_test)
-cosmix $ models $ naivebayes $ confusion_matrix(model = mod, newx = X_test, newy = y_test)
+cosmix $ models $ naivebayes $ accuracy(model = mod, newdata = cosmix $ data_train, newy = cosmix $ data_train $ effect_class)
+cosmix $ models $ naivebayes $ accuracy(model = mod, newdata = cosmix $ data_test,  newy = cosmix $ data_test  $ effect_class)
+cosmix $ models $ naivebayes $ confusion_matrix(model = mod, newdata = cosmix $ data_test, newy = cosmix $ data_test $ effect_class)
 
 cosmix $ models $ naivebayes $ variable_importance(mod)

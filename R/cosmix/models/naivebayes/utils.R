@@ -1,65 +1,69 @@
-#' Build a sparse model matrix, optionally aligned to a training template.
+#' Prepare a typed data frame for Naive Bayes.
 #'
-#' When `template` is supplied (typically the training design matrix), the
-#' result is column-aligned to it: missing columns are zero-filled and extra
-#' columns are dropped. This ensures test matrices are compatible with a model
-#' trained on `template`.
+#' Categorical columns are kept as factors so that [naivebayes::naive_bayes()]
+#' fits a proper categorical (multinomial) distribution per level — not
+#' independent Bernoullis for each one-hot dummy, which would violate the
+#' NB independence assumption for mutually-exclusive levels.
 #'
+#' When `template` is supplied (the training data frame), factor levels are
+#' aligned to it so that test data uses the same encoding as training data.
+#'
+#' @param formula A formula whose RHS names the predictor columns.
+#' @param data    A data frame.
+#' @param template Optional data frame returned by a previous call without a
+#'   template (i.e. the training data frame).
+#'
+#' @return A data frame with factor columns for categorical predictors and
+#'   numeric columns for continuous predictors.
 #' @export
-create_model_matrix <- function(formula, data, template = NULL) {
-  box::use(Matrix[sparse.model.matrix, Matrix])
+prepare_nb_data <- function(formula, data, template = NULL) {
+  box::use(stats[terms])
+  pred_names <- attr(terms(formula, data = data), "term.labels")
+  X <- data[, pred_names, drop = FALSE]
 
-  res <- withr::with_options(
-    list(na.action = "na.pass"),
-    sparse.model.matrix(formula, data = data)[, -1]
-  )
-
-  if (is.null(template))
-    return(res)
-
-  missing_cols <- setdiff(colnames(template), colnames(res))
-
-  if (length(missing_cols) > 0) {
-    X_add <- Matrix(0, nrow = nrow(res), ncol = length(missing_cols), sparse = TRUE)
-    colnames(X_add) <- missing_cols
-    res <- cbind(res, X_add)
+  for (col in names(X)) {
+    if (is.character(X[[col]]) || is.logical(X[[col]]))
+      X[[col]] <- as.factor(X[[col]])
   }
 
-  res[, colnames(template), drop = FALSE]
+  # Align factor levels to template for test data
+  if (!is.null(template)) {
+    for (col in names(X)) {
+      if (is.factor(X[[col]]) && is.factor(template[[col]]))
+        X[[col]] <- factor(X[[col]], levels = levels(template[[col]]))
+    }
+  }
+
+  X
 }
 
 
-#' Impute missing values in matrix columns.
+#' Impute missing values in a typed data frame.
 #'
-#' Replaces missing values in `X` using column-wise replacement values computed
-#' from `X_train`. If `X_train` is not supplied, replacement values are computed
-#' from `X` itself. This is useful when imputing test data with values learned
-#' from the training data.
+#' Factors → mode (most frequent non-NA level); numerics → column mean.
+#' Statistics are computed from `X_train` (or `X` itself if not supplied),
+#' so training statistics can be reused when imputing test data.
 #'
-#' @param X A matrix-like object containing values to impute.
-#' @param X_train Optional training matrix used to compute replacement values.
-#'   If `NULL`, `X` is used.
+#' @param X       A data frame to impute.
+#' @param X_train Optional training data frame used to compute replacement
+#'   values. If `NULL`, `X` is used.
 #'
-#' @return A matrix-like object with missing values replaced.
-#'
+#' @return A data frame with missing values replaced.
 #' @export
-impute_na_columns <- function(X, X_train = NULL) {
-  if (is.null(X_train))
-    X_train <- X
+impute_nb_data <- function(X, X_train = NULL) {
+  if (is.null(X_train)) X_train <- X
 
-  col_means <- Matrix::colMeans(X_train, na.rm = TRUE)
+  for (col in names(X)) {
+    if (!anyNA(X[[col]])) next
 
-  if (inherits(X, "sparseMatrix")) {
-    na_idx <- which(is.na(X@x))
-    if (length(na_idx) > 0) {
-      col_of_na <- findInterval(na_idx - 1L, X@p)
-      X@x[na_idx] <- col_means[col_of_na]
+    replacement <- if (is.factor(X_train[[col]])) {
+      tbl <- table(X_train[[col]], useNA = "no")
+      names(tbl)[which.max(tbl)]
+    } else {
+      mean(X_train[[col]], na.rm = TRUE)
     }
-  } else {
-    for (j in seq_len(ncol(X))) {
-      na_rows <- is.na(X[, j])
-      if (any(na_rows)) X[na_rows, j] <- col_means[j]
-    }
+
+    X[[col]][is.na(X[[col]])] <- replacement
   }
 
   X

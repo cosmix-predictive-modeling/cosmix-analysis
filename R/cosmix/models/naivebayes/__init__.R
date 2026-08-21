@@ -1,5 +1,5 @@
 #' @export
-box::use(./utils[create_model_matrix, impute_na_columns])
+box::use(./utils[prepare_nb_data, impute_nb_data])
 
 #' @export
 box::use(./train[train])
