@@ -7,12 +7,13 @@ foldid <- cosmix $ make_pesticide_folds(cosmix $ data_train)
 mod <- cosmix $ models $ naivebayes $ train(
   formula = fml,
   data    = cosmix $ data_train,
-  sizes   = c(2, 4, 6, 8),
+  sizes   = c(1, 2, 3),
   foldid  = foldid,
   metric  = "Accuracy",
   seed    = 4819
 )
 
+print(mod)
 print(mod$cv_accuracy)
 
 
