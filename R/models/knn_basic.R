@@ -175,6 +175,13 @@ cosmix$models$knn$confusion_matrix(
   newy  = y_test
 )
 
+cosmix$models$knn$confusion_matrix(
+  model = mods$lmnn_weighted,
+  newx  = X_test,
+  newy  = y_test,
+  binarize = TRUE
+)
+
 # Example: confusion matrix for the best test-accuracy model
 best_name <- results$model[which.max(results$test_accuracy)]
 

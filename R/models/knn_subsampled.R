@@ -3,7 +3,7 @@ box::use(
   mlpack[preprocess_one_hot_encoding]
 )
 
-x_cols <- c("endpoint", "hu_log", "pesticide_type", "pesticide", "pesticide_tmoa")
+x_cols <- c("endpoint", "hu_log", "pesticide_type")
 
 y_col  <- "effect_class"
 
@@ -180,6 +180,13 @@ cosmix$models$knn$confusion_matrix(
   model = mods$lmnn_weighted,
   newx  = X_test,
   newy  = y_test
+)
+
+cosmix$models$knn$confusion_matrix(
+  model = mods$lmnn_weighted,
+  newx  = X_test,
+  newy  = y_test,
+  binarize = TRUE
 )
 
 # Example: confusion matrix for the best test-accuracy model
