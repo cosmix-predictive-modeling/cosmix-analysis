@@ -8,7 +8,7 @@ box::use(
 # predictive features (reference_id is used as a random effect, not a feature).
 LOGICAL_EXCLUSIONS <- c(
   "casrn",
-  "reference_id",
+  # "reference_id",
   "effect_class_raw"
 )
 
