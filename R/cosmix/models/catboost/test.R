@@ -29,13 +29,13 @@ predict_catboost <- function(model, pool, y) {
 #'
 #' @export
 accuracy <- function(model, pool, y, binarize = FALSE, subset = NULL) {
-  box::use(catboost[catboost.predict, catboost.slice])
+  box::use(catboost[catboost.predict])
 
   class_levels <- levels(as.factor(y))
-  if (!is.null(subset)) {
-    pool <- catboost.slice(pool, subset)
-    y    <- y[subset]
-  }
+  # if (!is.null(subset)) {
+  #   pool <- catboost.slice(pool, subset)
+  #   y    <- y[subset]
+  # }
 
   pred_raw <- catboost.predict(model, pool, prediction_type = "Class")
   preds    <- as.character(factor(pred_raw, levels = class_levels))
@@ -64,13 +64,13 @@ accuracy <- function(model, pool, y, binarize = FALSE, subset = NULL) {
 #'
 #' @export
 confusion_matrix <- function(model, pool, y, binarize = FALSE, subset = NULL) {
-  box::use(catboost[catboost.predict, catboost.slice])
+  box::use(catboost[catboost.predict])
 
   class_levels <- levels(as.factor(y))
-  if (!is.null(subset)) {
-    pool <- catboost.slice(pool, subset)
-    y    <- y[subset]
-  }
+  # if (!is.null(subset)) {
+  #   pool <- catboost.slice(pool, subset)
+  #   y    <- y[subset]
+  # }
 
   pred_raw <- catboost.predict(model, pool, prediction_type = "Class")
   preds    <- as.character(factor(pred_raw, levels = class_levels))
@@ -102,8 +102,8 @@ precision_recall <- function(cm) {
   classes <- colnames(cm)
   out <- lapply(classes, function(k) {
     TP        <- cm[k, k]
-    precision <- TP / sum(cm[, k])
-    recall    <- TP / sum(cm[k, ])
+    recall <- TP / sum(cm[, k])
+    precision    <- TP / sum(cm[k, ])
     data.frame(class = k, precision = precision, recall = recall)
   })
   dplyr::bind_rows(out)

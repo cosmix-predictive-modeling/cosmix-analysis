@@ -1,5 +1,3 @@
-box::use(./cosmix)
-
 fml <- effect_class ~
   1 +
   effect_type +

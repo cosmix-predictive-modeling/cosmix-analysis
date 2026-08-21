@@ -1,21 +1,23 @@
-box::use(./cosmix)
-
 y_col <- "effect_class"
 
 x_cols <- c(
-  "endpoint",
-  "effect_type",
-  "pesticide",
-  "pesticide_type",
-  # "molecule_group",
-  "tmoa",
-  "hu_log",
-  "hydrology",
-  "exposition_type",
-  "temperature"
+  "endpoint", 
+  "pesticide_type", 
+  "hu_log" 
+  # ,"pesticide_tmoa", 
+  # "pesticide_molecule_group",
+  # "pesticide",  
+  # "dt50", 
+  # "henry",
+  # "koc",
+  # "log_kow",
+  # "applications", 
+  # "duration_perpest",
+  # "sediment_type",
+  # "exposure_type"
 )
 
-scale_cols <- c("temperature", "hu_log")
+scale_cols <- c("hu_log")
 
 # --------------------------- 1) Data preparation ----------------------
 
@@ -67,9 +69,13 @@ mod <- cosmix $ models $ catboost $ train(
 
 # --------------------------- 5) Predict + confusion matrices ----------------------
 
-cm_test  <- cosmix $ models $ catboost $ confusion_matrix(mod, test_pool, y_test)
-cm_test
-acc_test <- cosmix $ models $ catboost $ accuracy(mod, test_pool, y_test)
-acc_test
+cosmix $ models $ catboost $ confusion_matrix(mod, test_pool, y_test)
+cosmix $ models $ catboost $ accuracy(mod, test_pool, y_test)
 
-cosmix $ models $ catboost $ precision_recall(cm_test)
+
+cosmix $ models $ catboost $ confusion_matrix(mod, test_pool, y_test, binarize = TRUE)
+cosmix $ models $ catboost $ accuracy(mod, test_pool, y_test, binarize = TRUE)
+
+cosmix $ models $ catboost $ precision_recall(
+  cosmix $ models $ catboost $ confusion_matrix(mod, test_pool, y_test, binarize = TRUE)$table
+)
