@@ -30,13 +30,13 @@ cosmix $ models $ glmnet $ confusion_matrix(model = mod, newx = X_test, newy = y
 cosmix $ models $ glmnet $ accuracy (model = mod, newx = X_test, newy = y_test, binarize = TRUE)
 cosmix $ models $ glmnet $ confusion_matrix(model = mod, newx = X_test, newy = y_test, binarize = TRUE)
 
-# # Pesticides seen during training
-# cosmix$models$glmnet$accuracy(model = mod, newx = X_test, newy = y_test, subset = cosmix$test_seen_idx)
-# cosmix$models$glmnet$confusion_matrix(model = mod, newx = X_test, newy = y_test, subset = cosmix$test_seen_idx)
-# 
-# # Pesticides not seen during training
-# cosmix$models$glmnet$accuracy(model = mod, newx = X_test, newy = y_test, subset = cosmix$test_unseen_idx)
-# cosmix$models$glmnet$confusion_matrix(model = mod, newx = X_test, newy = y_test, subset = cosmix$test_unseen_idx)
+# Pesticides seen during training
+cosmix$models$glmnet$accuracy(model = mod, newx = X_test, newy = y_test, subset = cosmix$test_seen_idx)
+cosmix$models$glmnet$confusion_matrix(model = mod, newx = X_test, newy = y_test, subset = cosmix$test_seen_idx)
+
+# Pesticides not seen during training
+cosmix$models$glmnet$accuracy(model = mod, newx = X_test, newy = y_test, subset = cosmix$test_unseen_idx)
+cosmix$models$glmnet$confusion_matrix(model = mod, newx = X_test, newy = y_test, subset = cosmix$test_unseen_idx)
 
 
 

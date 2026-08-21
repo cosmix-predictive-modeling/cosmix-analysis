@@ -24,4 +24,20 @@ cosmix $ models $ naivebayes $ accuracy(model = mod, newdata = cosmix $ data_tra
 cosmix $ models $ naivebayes $ accuracy(model = mod, newdata = cosmix $ data_test,  newy = cosmix $ data_test  $ effect_class)
 cosmix $ models $ naivebayes $ confusion_matrix(model = mod, newdata = cosmix $ data_test, newy = cosmix $ data_test $ effect_class)
 
+
+# Binarized
+cosmix $ models $ naivebayes $ accuracy(model = mod, newdata = cosmix $ data_train, newy = cosmix $ data_train $ effect_class, binarize = TRUE)
+cosmix $ models $ naivebayes $ accuracy(model = mod, newdata = cosmix $ data_test,  newy = cosmix $ data_test  $ effect_class, binarize = TRUE)
+cosmix $ models $ naivebayes $ confusion_matrix(model = mod, newdata = cosmix $ data_test, newy = cosmix $ data_test $ effect_class, binarize = TRUE)
+
+
+# Seen subset
+cosmix $ models $ naivebayes $ accuracy(model = mod, newdata = cosmix $ data_test, newy = cosmix $ data_test $ effect_class, binarize = TRUE, subset = cosmix$test_seen_idx)
+cosmix $ models $ naivebayes $ confusion_matrix(model = mod, newdata = cosmix $ data_test, newy = cosmix $ data_test $ effect_class, binarize = TRUE, subset = cosmix$test_seen_idx)
+
+# Unseen subset - N too low to be useful...
+cosmix $ models $ naivebayes $ accuracy(model = mod, newdata = cosmix $ data_test, newy = cosmix $ data_test $ effect_class, binarize = TRUE, subset = cosmix$test_unseen_idx)
+cosmix $ models $ naivebayes $ confusion_matrix(model = mod, newdata = cosmix $ data_test, newy = cosmix $ data_test $ effect_class, binarize = TRUE, subset = cosmix$test_unseen_idx)
+
+
 cosmix $ models $ naivebayes $ variable_importance(mod)
