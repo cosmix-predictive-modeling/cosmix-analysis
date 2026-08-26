@@ -5,5 +5,6 @@ box::use(
   ./glmm,
   ./naivebayes,
   ./knn,
+  ./knn_gower,
   ./catboost
 )
