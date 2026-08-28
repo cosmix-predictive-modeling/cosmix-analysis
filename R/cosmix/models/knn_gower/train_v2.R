@@ -22,7 +22,7 @@
 # jointly maximises it.
 # ==============================================================================
 
-box::use(./utils[gower_feature_names])
+box::use(./utils[gower_feature_names, chars_to_factors])
 box::use(gower[gower_topn])
 
 
@@ -31,6 +31,7 @@ box::use(gower[gower_topn])
   n_folds <- length(folds)
   acc_mat <- matrix(0, nrow = n_folds, ncol = kmax)
 
+  # browser()
   for (f in seq_len(n_folds)) {
     fd    <- folds[[f]]
     k_eff <- min(kmax, nrow(fd$train_df))
@@ -79,16 +80,25 @@ box::use(gower[gower_topn])
 #'   by `formula`.
 #' @param formula       A one-sided formula selecting predictors.
 #' @param y             Response vector (factor or character).
-#' @param weight_values Numeric vector of candidate weight values tried for each
-#'   feature.  Only relative magnitudes matter (Gower normalises by the sum of
-#'   active weights).  Including `0` enables feature selection.
-#'   Default: `c(0, 1, 3, 9, 27)`.
+#' @param weight_values Named list mapping feature names to their individual
+#'   candidate weight grids, e.g.
+#'   `list(hu_log = c(0, 1, 9), endpoint = c(1, 3, 9))`.
+#'   Features absent from the list use `default_grid`.  `NULL` (default) applies
+#'   `default_grid` to every feature.  Only relative magnitudes matter (Gower
+#'   normalises by the sum of active weights).  Include `0` in a feature's grid
+#'   to allow that feature to be dropped entirely.
+#' @param default_grid Numeric vector used as the candidate grid for any feature
+#'   not explicitly named in `weight_values`. Default: `c(0, 1, 3, 9, 27)`.
 #' @param kmax          Maximum number of neighbours to consider (default 30).
 #' @param foldid        Optional integer fold-assignment vector.  Pass the
 #'   result of `cosmix$make_pesticide_folds()` for pesticide-aware splits.
 #' @param n_folds       Number of folds when `foldid` is `NULL` (default 10).
 #' @param n_passes      Number of coordinate-wise passes (default 3).  One pass
 #'   visits every feature once; extra passes refine weights that interact.
+#' @param cv_threshold  Minimum improvement in mean CV accuracy required to
+#'   accept a new weight value for a feature.  If the best grid value improves
+#'   CV accuracy by less than this amount over the current weight, the weight is
+#'   left unchanged.  Default: `0.001`.
 #' @param init_weight   Starting weight for all features before the first pass
 #'   (default `1`).  Must be one of the values in `weight_values`.
 #' @param seed          Random seed for fold assignment.
@@ -101,12 +111,14 @@ box::use(gower[gower_topn])
 train_v2 <- function(data,
                      formula,
                      y,
-                     weight_values = c(0, 1, 3, 9, 27),
+                     weight_values = NULL,
+                     default_grid  = c(0, 1, 3, 9, 27),
                      kmax          = 30L,
                      foldid        = NULL,
                      n_folds       = 10L,
                      n_passes      = 3L,
                      init_weight   = 1,
+                     cv_threshold  = 0.001,
                      seed          = 840L,
                      verbose       = TRUE) {
 
@@ -122,15 +134,44 @@ train_v2 <- function(data,
     P          <- length(feat_names)
     if (P == 0L) stop("No valid predictor columns found in data.")
 
+    # ── Resolve per-feature weight grids ──────────────────────────────────────
+    # weight_values is a named list mapping feature names to candidate grids.
+    # Any feature not listed falls back to default_grid.
+    if (!is.null(weight_values)) {
+      unknown <- setdiff(names(weight_values), feat_names)
+      if (length(unknown) > 0L)
+        warning("weight_values contains names not in formula, ignoring: ",
+                paste(unknown, collapse = ", "))
+    }
+
+    grids <- stats::setNames(
+      lapply(feat_names, function(nm) {
+        if (!is.null(weight_values) && nm %in% names(weight_values))
+          weight_values[[nm]]
+        else
+          default_grid
+      }),
+      feat_names
+    )
+
+    # Starting weight: use init_weight for each feature if present in its grid,
+    # otherwise fall back to the first value in that feature's grid.
+    w_start <- vapply(feat_names, function(nm) {
+      g <- grids[[nm]]
+      if (init_weight %in% g) init_weight else g[[1L]]
+    }, numeric(1L))
+
     message(sprintf("[knn_gower_v2] %d features: %s", P, paste(feat_names, collapse = ", ")))
-    message(sprintf("[knn_gower_v2] Grid: %s  |  passes: %d  |  kmax: %d",
-                    paste(weight_values, collapse = ", "), n_passes, kmax))
+    message(sprintf("[knn_gower_v2] passes: %d  |  kmax: %d", n_passes, kmax))
+    if (verbose) {
+      message("[knn_gower_v2] Per-feature grids:")
+      message(paste(
+        sprintf("  %-30s {%s}", feat_names, vapply(grids, function(g) paste(g, collapse = ", "), character(1L))),
+        collapse = "\n"
+      ))
+    }
 
-    if (!init_weight %in% weight_values)
-      warning("`init_weight` (", init_weight, ") is not in `weight_values`; ",
-              "proceeding anyway.")
-
-    feature_df <- data[, feat_names, drop = FALSE]
+    feature_df <- chars_to_factors(data[, feat_names, drop = FALSE])
 
     # ── Fold assignment ────────────────────────────────────────────────────────
     if (is.null(foldid)) {
@@ -151,7 +192,7 @@ train_v2 <- function(data,
     })
 
     # ── Coordinate-wise grid search ───────────────────────────────────────────
-    w_current <- rep(init_weight, P)
+    w_current <- w_start
     best_acc  <- -Inf
     best_k    <- 1L
 
@@ -159,11 +200,12 @@ train_v2 <- function(data,
       changed <- FALSE
 
       for (p in seq_len(P)) {
-        best_val_p   <- w_current[p]
-        best_acc_p   <- -Inf
-        best_k_p     <- best_k
+        best_val_p       <- w_current[p]
+        best_acc_p       <- -Inf
+        best_k_p         <- best_k
+        acc_at_current_p <- -Inf   # CV acc at the current weight for feature p
 
-        for (val in weight_values) {
+        for (val in grids[[feat_names[p]]]) {
           w_try      <- w_current
           w_try[p]   <- val
 
@@ -174,6 +216,9 @@ train_v2 <- function(data,
           this_acc   <- max(acc_per_k)
           this_k     <- which.max(acc_per_k)
 
+          # Track accuracy at the current weight value as the baseline
+          if (val == w_current[p]) acc_at_current_p <- this_acc
+
           if (this_acc > best_acc_p ||
               (this_acc == best_acc_p && this_k < best_k_p)) {
             best_acc_p <- this_acc
@@ -182,13 +227,14 @@ train_v2 <- function(data,
           }
         }
 
-        if (best_val_p != w_current[p]) {
+        if (best_val_p != w_current[p] &&
+            best_acc_p >= acc_at_current_p + cv_threshold) {
           if (verbose)
             message(sprintf(
               "  [pass %d] %-25s  w: %g -> %g  |  CV acc: %.4f  k: %d",
               pass, feat_names[p], w_current[p], best_val_p, best_acc_p, best_k_p
             ))
-          w_current[p] <- best_val_p
+          w_current[p]  <- best_val_p
           best_k        <- best_k_p
           best_acc      <- best_acc_p
           changed       <- TRUE

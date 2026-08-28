@@ -18,7 +18,7 @@
 # After convergence a single clean pass over the optimal weights selects k.
 # ==============================================================================
 
-box::use(./utils[gower_feature_names])
+box::use(./utils[gower_feature_names, chars_to_factors])
 box::use(gower[gower_topn])
 
 
@@ -32,29 +32,25 @@ box::use(gower[gower_topn])
 
   for (f in seq_len(n_folds)) {
     fd    <- folds[[f]]
-    n_tr  <- nrow(fd$train_df)
-    k_eff <- min(kmax, n_tr)
+    k_eff <- min(kmax, nrow(fd$train_df))
 
     topn  <- gower_topn(
-      x       = fd$x_df_val,
-      y       = fd$x_df_train,
+      x       = fd$val_df,
+      y       = fd$train_df,
       n       = k_eff,
       weights = w
     )
-    # topn$index:    k_eff × n_val integer matrix (row indices into train_df)
-    # topn$distance: k_eff × n_val numeric matrix
 
     n_val <- ncol(topn$index)
-    y_tr  <- fd$y_int_train
+    y_tr  <- fd$y_train
 
     for (i in seq_len(n_val)) {
       votes <- integer(n_classes)
-      names(votes)
       for (k in seq_len(k_eff)) {
         nb <- topn$index[k, i]
         if (is.na(nb)) break
         votes[y_tr[nb]] <- votes[y_tr[nb]] + 1L
-        acc_mat[f, k] <- acc_mat[f, k] + (which.max(votes) == fd$y_int_val[i])
+        acc_mat[f, k] <- acc_mat[f, k] + (which.max(votes) == fd$y_val[i])
       }
     }
 
@@ -127,7 +123,7 @@ train <- function(data,
     P          <- length(feat_names)
     if (P == 0L) stop("No valid predictor columns found in data.")
 
-    x_df <- data[, feat_names, drop = FALSE]
+    x_df <- chars_to_factors(data[, feat_names, drop = FALSE])
 
     message(sprintf("[knn_gower] %d features: %s", P, paste(feat_names, collapse = ", ")))
 
@@ -145,10 +141,10 @@ train <- function(data,
       val_idx   <- which(foldid == f)
       train_idx <- which(foldid != f)
       list(
-        x_df_val   = x_df[val_idx,   , drop = FALSE],
-        x_df_train = x_df[train_idx, , drop = FALSE],
-        y_int_val    = y_int[val_idx],
-        y_int_train  = y_int[train_idx]
+        val_df   = x_df[val_idx,   , drop = FALSE],
+        train_df = x_df[train_idx, , drop = FALSE],
+        y_val    = y_int[val_idx],
+        y_train  = y_int[train_idx]
       )
     })
 
@@ -204,8 +200,8 @@ train <- function(data,
     structure(
       list(
         feature_names = feat_names,
-        x_df          = x_df,
-        y_int         = y_int,
+        train_df      = x_df,
+        y_train       = y_int,
         classes       = classes,
         weights       = w_opt,
         weights_norm  = w_norm,

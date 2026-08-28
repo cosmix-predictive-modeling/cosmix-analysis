@@ -1,3 +1,19 @@
+#' Coerce character columns to factor for correct gower distance computation.
+#'
+#' The {gower} package treats raw `character` columns as incomparable and
+#' returns distance 1 for every pair.  Converting to `factor` restores the
+#' expected 0/1 categorical behaviour.
+#'
+#' @param df A data frame.
+#' @return The same data frame with every `character` column converted to factor.
+#'
+#' @export
+chars_to_factors <- function(df) {
+  df[] <- lapply(df, function(x) if (is.character(x)) as.factor(x) else x)
+  df
+}
+
+
 #' Extract feature column names from a formula.
 #'
 #' Only main-effect terms that exist as columns in `data` are returned.

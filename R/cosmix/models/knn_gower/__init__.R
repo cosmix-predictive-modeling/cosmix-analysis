@@ -1,5 +1,5 @@
 #' @export
-box::use(./utils[gower_feature_names])
+box::use(./utils[gower_feature_names, chars_to_factors])
 
 #' @export
 box::use(./train[train])

@@ -20,20 +20,27 @@ foldid <- cosmix$make_pesticide_folds(data_train, n_folds = 10L, seed = 6203L)
 # n_passes: coordinate-wise passes; 3 is usually enough for convergence.
 
 mod <- cosmix$models$knn_gower$train_v2(
-  data          = data_train,
-  formula       = fml,
-  y             = data_train$effect_class,
-  weight_values = c(0.01, 1, 100),
-  kmax          = 30L,
-  foldid        = foldid,
-  n_passes      = 3L,
-  seed          = 6203L,
-  verbose       = TRUE
+  data     = data_train,
+  formula  = fml,
+  y        = data_train$effect_class,
+  # Per-feature grids: finer resolution for key numeric drivers,
+  # coarser for categoricals. Features absent from the list use default_grid.
+  weight_values = list(
+    hu_log        = 1,
+    endpoint      = seq(from = 0.1, to = 0.2, by = 0.001),
+    pesticide_type  = seq(from = 0.1, to = 0.2, by = 0.001)
+  ),
+  default_grid = 1,
+  kmax         = 60L,
+  foldid       = foldid,
+  n_passes     = 10L,
+  seed         = 6203L,
+  verbose      = TRUE
 )
 
 # ── Inspect selected hyperparameters ──────────────────────────────────────────
 
-cat("k =", mod$k, "\n")
+ cat("k =", mod$k, "\n")
 
 # Features kept (non-zero weight) sorted by importance
 kept <- sort(mod$weights_norm[mod$weights_norm > 0], decreasing = TRUE)

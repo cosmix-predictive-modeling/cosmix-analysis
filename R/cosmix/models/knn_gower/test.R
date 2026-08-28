@@ -1,4 +1,5 @@
 box::use(gower[gower_topn])
+box::use(./utils[chars_to_factors])
 
 
 binarize <- function(x) ifelse(x == "0", "0", "1")
@@ -19,13 +20,13 @@ binarize <- function(x) ifelse(x == "0", "0", "1")
 #'
 #' @export
 predict_knn_gower <- function(model, newdata) {
-  x_df_test   <- newdata[, model$feature_names, drop = FALSE]
+  x_df_test   <- chars_to_factors(newdata[, model$feature_names, drop = FALSE])
   n_classes <- length(model$classes)
   k         <- model$k
 
   topn <- gower_topn(
     x       = x_df_test,
-    y       = model$x_df,
+    y       = model$train_df,
     n       = k,
     weights = model$weights
   )
@@ -33,7 +34,7 @@ predict_knn_gower <- function(model, newdata) {
 
   n_test <- ncol(topn$index)
   preds  <- integer(n_test)
-  y_tr   <- model$y_int
+  y_tr   <- model$y_train
 
   for (i in seq_len(n_test)) {
     nn    <- topn$index[, i]
