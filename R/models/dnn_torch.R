@@ -56,14 +56,14 @@ test_dl  <- dataloader(cosmix_ds(te), batch_size = 512L)
 cosmix_net <- nn_module(
   "CosmixNet",
   initialize = function(hidden = c(32L, 16L), emb_end = 4L, dropout = 0.3) {
+    n_end    <- length(end_levels)
+    n_pest   <- length(pest_levels)
+    d_in <- n_pest + emb_end + 1L  # 8
+    dims <- c(d_in, hidden)
 
     self$emb_end <- nn_embedding(n_end, emb_end)
 
     # Build hidden layers dynamically
-    n_pest   <- length(pest_levels)
-    n_end    <- length(end_levels)
-    d_in <- n_pest + emb_end + 1L  # 8
-    dims <- c(d_in, hidden)
     layers <- list()
     for (i in seq_along(hidden)) {
       layers <- c(layers, list(

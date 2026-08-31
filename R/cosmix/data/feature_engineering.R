@@ -153,7 +153,7 @@ make_preprocess_fn <- function(
     data_train,
     target_col            = "effect_class",
     screen                = TRUE,
-    normalize_numeric     = TRUE,
+    normalize_numeric     = FALSE,
     max_missing_rate      = 0.5,
     freq_ratio_threshold  = 20,
     unique_pct_threshold  = 0.05,
