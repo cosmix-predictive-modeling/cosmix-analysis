@@ -112,7 +112,7 @@ accuracy_dl <- function(net, dl, binarize = FALSE) {
 # ── Training ───────────────────────────────────────────────────────────────────
 
 set.seed(4821)
-net <- cosmix_net(hidden = c(32L, 16L), emb_end = 4L, dropout = 0.3)
+net <- cosmix_net(hidden = c(16L, 8L), emb_end = 4L, dropout = 0.3)
 opt <- optim_adam(net$parameters, lr = 1e-3, weight_decay = 1e-4)
 scheduler <- lr_cosine_annealing(opt, T_max = 100L, eta_min = 1e-5)
 
