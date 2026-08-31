@@ -4,8 +4,8 @@ test_gpt <- test_gpt |> dplyr::as_tibble()
 
 
 waldo::compare(
-  cosmix$data_test_all |> select(-effect_class),
-  test_gpt |> select(-effect_class),
+  cosmix$data_test_all |> dplyr::select(-effect_class),
+  test_gpt |> dplyr::select(-effect_class),
 )
 
 
