@@ -1,6 +1,19 @@
-fml <- effect_class ~ endpoint * pesticide_type * pesticide * pesticide_tmoa * hu_log
-
-
+fml <- effect_class ~ endpoint * pesticide_type * pesticide_tmoa * hu_log + 
+  # dt50 + 
+  # henry +
+  # koc +
+  # log_kow +
+  # exposure_type +
+  # indoor_outdoor + 
+  # climate + 
+  # sediment_type +
+  # nutrient_add +
+  # has_macrophytes +
+  # volume_L +
+  # cosm_type +
+  # duration_day +
+  # applications +
+  1
 
 X_train <- cosmix $ models $ glmnet $ create_model_matrix(fml, cosmix$data_train) |>  
   cosmix $ models $ glmnet $ impute_na_columns ()

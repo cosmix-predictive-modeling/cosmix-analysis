@@ -15,10 +15,10 @@ preprocess <- make_preprocess_fn(data_split$train, screen = TRUE)
 data_train <- preprocess(data_split$train)
 
 #' @export
-data_test <- preprocess(data_split$test)
+data_test_sub <- preprocess(data_split$test_sub)
 
 #' @export
-data_test_all <- preprocess(data_split$test_all)
+data_test <- preprocess(data_split$test)
 
 #' @export
 test_seen_idx   <- which( data_test$pesticide %in% data_train$pesticide)

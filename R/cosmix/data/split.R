@@ -39,14 +39,14 @@ split <- function(data, max_test_combinations = 250, seed = 840) {
     # Subsample test dataset so that we have just one case per
     # (reference_id, pesticide, endpoint)
   
-    test <- test_all |>
+    test_sub <- test_all |>
       slice_sample(by = c(reference_id, pesticide, endpoint), n = 1)
   
     
     list(
       train = train,
-      test  = test,
-      test_all = test_all 
+      test  = test_all,
+      test_sub = test_sub 
     )
   
   })
