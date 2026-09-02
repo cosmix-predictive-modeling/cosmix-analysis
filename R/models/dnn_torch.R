@@ -21,7 +21,7 @@ prep_inputs <- function(df, pest_levels, end_levels, hu_mean) {
 }
 
 tr <- prep_inputs(cosmix$data_train, pest_levels, end_levels, hu_mean)
-te <- prep_inputs(cosmix$data_test_all,  pest_levels, end_levels, hu_mean)
+te <- prep_inputs(cosmix$data_test,  pest_levels, end_levels, hu_mean)
 
 
 # ── Dataset ────────────────────────────────────────────────────────────────────
@@ -109,6 +109,47 @@ accuracy_dl <- function(net, dl, binarize = FALSE) {
   correct / total
 }
 
+metrics_dl <- function(net, dl, binarize = FALSE) {
+  net$eval()
+  
+  preds <- ys <- integer()
+  
+  with_no_grad({
+    loop(for (b in dl) {
+      pred <- net(b$pest, b$end, b$hu)$argmax(dim = 2L)
+      y    <- b$y
+      
+      if (binarize) {
+        pred <- (pred > 1L)$to(dtype = torch_long())
+        y    <- (y    > 1L)$to(dtype = torch_long())
+      }
+      
+      preds <- c(preds, as.integer(pred))
+      ys    <- c(ys,    as.integer(y))
+    })
+  })
+  
+  # Confusion matrix: rows = true, columns = predicted
+  classes <- sort(unique(c(ys, preds)))
+  cm <- table(
+    truth = factor(ys,    levels = classes),
+    pred  = factor(preds, levels = classes)
+  )
+  
+  accuracy <- sum(diag(cm)) / sum(cm)
+  
+  # Per-class precision and recall
+  precision <- diag(cm) / colSums(cm)
+  recall    <- diag(cm) / rowSums(cm)
+  
+  list(
+    confusion_matrix = cm,
+    accuracy = accuracy,
+    precision = precision,
+    recall = recall
+  )
+}
+
 # ── Training ───────────────────────────────────────────────────────────────────
 
 set.seed(4821)
@@ -169,3 +210,6 @@ test_ds_unseen <- cosmix_ds(prep_inputs(
 
 cat("Test  acc (seen):   ", round(accuracy_dl(net, dataloader(test_ds_seen,   batch_size = 512L)), 4), "\n")
 cat("Test  acc (unseen): ", round(accuracy_dl(net, dataloader(test_ds_unseen, batch_size = 512L)), 4), "\n")
+
+m <- metrics_dl(net, test_dl, binarize = TRUE)
+m
