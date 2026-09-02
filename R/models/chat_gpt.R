@@ -10,29 +10,29 @@ waldo::compare(
 
 
 # Multi-class accuracy
-mean(test_gpt$effect_class == cosmix$data_test_all$effect_class)
+mean(test_gpt$effect_class == cosmix$data_test$effect_class)
 
 # ── Binarized accuracy ────────────────────────────────────────────────────────
 
 binarize <- function(x) ifelse(x == "0", "0", "1")
 
 mean(
-  binarize(test_gpt$effect_class) == binarize(cosmix$data_test_all$effect_class)
+  binarize(test_gpt$effect_class) == binarize(cosmix$data_test$effect_class)
 )
 
 # ── Confusion matrices ────────────────────────────────────────────────────────
 
-all_levels <- sort(unique(cosmix$data_test_all$effect_class))
+all_levels <- sort(unique(cosmix$data_test$effect_class))
 
 # Multi-class
 caret::confusionMatrix(
   factor(test_gpt$effect_class,              levels = all_levels),
-  factor(cosmix$data_test_all$effect_class,  levels = all_levels)
+  factor(cosmix$data_test$effect_class,  levels = all_levels)
 )
 
 # Binary (no-effect vs. any-effect)
 caret::confusionMatrix(
   factor(binarize(test_gpt$effect_class)),
-  factor(binarize(cosmix$data_test_all$effect_class)),
+  factor(binarize(cosmix$data_test$effect_class)),
   positive = "1"
 )
