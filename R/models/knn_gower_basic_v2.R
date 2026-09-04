@@ -27,13 +27,12 @@ mod <- cosmix$models$knn_gower$train_v2(
   # coarser for categoricals. Features absent from the list use default_grid.
   weight_values = list(
     hu_log        = 1,
-    endpoint      = seq(from = 0.12, to = 0.14, by = 0.001),
-    pesticide_type  = seq(from = 0.13, to = 0.15, by = 0.001)
+    endpoint      = seq(from = 0, to = 1, by = 0.05),
+    pesticide_type  = seq(from = 0, to = 1, by = 0.05)
   ),
   default_grid = 1,
   kmax         = 60L,
   foldid       = foldid,
-  n_passes     = 10L,
   seed         = 840L,
   verbose      = TRUE
 )
