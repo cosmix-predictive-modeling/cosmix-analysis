@@ -86,25 +86,53 @@ confusion_matrix <- function(model, pool, y, binarize = FALSE, subset = NULL) {
 }
 
 
-#' Per-class precision and recall from a confusion matrix.
+#' Binary cross-entropy loss of a CatBoost model.
 #'
-#' Assumes the confusion matrix is oriented Actual x Predicted (as returned by
-#' [confusion_matrix()]):
-#' - precision(k) = TP / colSum(k)
-#' - recall(k)    = TP / rowSum(k)
+#' Collapses all non-"0" classes into binary class "1" and computes
+#' cross-entropy using the predicted probabilities.
 #'
-#' @param cm A confusion matrix table (Actual x Predicted).
-#'
-#' @return A data frame with columns `class`, `precision`, and `recall`.
+#' @param model A CatBoost model.
+#' @param pool  A CatBoost pool.
+#' @param y     True response vector.
+#' @param subset Integer index vector to restrict evaluation to a subset of
+#'   rows. NULL uses all rows.
+#' @param eps Small value used to clip probabilities away from 0 and 1.
 #'
 #' @export
-precision_recall <- function(cm) {
-  classes <- colnames(cm)
-  out <- lapply(classes, function(k) {
-    TP        <- cm[k, k]
-    recall <- TP / sum(cm[, k])
-    precision    <- TP / sum(cm[k, ])
-    data.frame(class = k, precision = precision, recall = recall)
-  })
-  dplyr::bind_rows(out)
+cross_entropy <- function(model, pool, y, subset = NULL, eps = 1e-15) {
+  box::use(catboost[catboost.predict])
+
+  class_levels <- levels(as.factor(y))
+
+  probs <- catboost.predict(
+    model,
+    pool,
+    prediction_type = "Probability"
+  )
+
+  # Ensure matrix form
+  probs <- as.matrix(probs)
+
+  # CatBoost probability columns correspond to model classes.
+  colnames(probs) <- class_levels
+
+  # Optional subset
+  if (!is.null(subset)) {
+    probs <- probs[subset, , drop = FALSE]
+    y     <- y[subset]
+  }
+
+  # Binary response: 0 = no effect, 1 = any effect
+  y_bin <- as.integer(as.character(y) != "0")
+
+  # Probability of any effect
+  p_effect <- 1 - probs[, "0"]
+
+  # Avoid log(0)
+  p_effect <- pmax(pmin(p_effect, 1 - eps), eps)
+
+  -mean(
+    y_bin * log(p_effect) +
+      (1 - y_bin) * log(1 - p_effect)
+  )
 }

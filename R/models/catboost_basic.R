@@ -70,16 +70,15 @@ mod <- catboost::catboost.load_model("exports/catboost_basic")
 
 # --------------------------- 5) Predict + confusion matrices ----------------------
 
+cosmix $ models $ catboost $ accuracy(mod, train_pool, y_train)
+
 cosmix $ models $ catboost $ confusion_matrix(mod, test_pool, y_test)
 cosmix $ models $ catboost $ accuracy(mod, test_pool, y_test)
 
 
 cosmix $ models $ catboost $ confusion_matrix(mod, test_pool, y_test, binarize = TRUE)
 cosmix $ models $ catboost $ accuracy(mod, test_pool, y_test, binarize = TRUE)
-
-cosmix $ models $ catboost $ precision_recall(
-  cosmix $ models $ catboost $ confusion_matrix(mod, test_pool, y_test, binarize = TRUE)$table
-)
+cosmix $ models $ catboost $ cross_entropy(mod, test_pool, y_test)
 
 # Export model output to RDS
 # catboost::catboost.save_model(mod, "exports/catboost_basic")
