@@ -41,6 +41,7 @@ cosmix $ models $ glmnet $ confusion_matrix(model = mod, newx = X_test, newy = y
 
 # Binary reduction
 cosmix $ models $ glmnet $ accuracy (model = mod, newx = X_test, newy = y_test, binarize = TRUE)
+cosmix $ models $ glmnet $ cross_entropy (model = mod, newx = X_test, newy = y_test)
 cosmix $ models $ glmnet $ confusion_matrix(model = mod, newx = X_test, newy = y_test, binarize = TRUE)
 
 # # Pesticides seen during training
