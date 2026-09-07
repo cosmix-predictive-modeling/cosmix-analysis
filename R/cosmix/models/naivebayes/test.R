@@ -73,3 +73,72 @@ confusion_matrix <- function(model, newdata, newy, binarize = FALSE, subset = NU
     confusionMatrix(as.factor(preds), as.factor(newy))
   }
 }
+
+
+#' Binary cross-entropy loss of a cosmix_naivebayes model.
+#'
+#' Collapses all non-"0" classes into binary class "1" and computes
+#' cross-entropy from the predicted posterior probabilities.
+#'
+#' @param model   A `"cosmix_naivebayes"` object.
+#' @param newdata A data frame for the evaluation set.
+#' @param newy    True response vector (factor or character).
+#' @param subset Integer index vector to restrict evaluation to a subset of
+#'   rows (e.g. \code{cosmix$test_seen_idx}). NULL uses all rows.
+#' @param eps Small value used to clip probabilities away from 0 and 1.
+#'
+#' @export
+cross_entropy <- function(
+  model,
+  newdata,
+  newy,
+  subset = NULL,
+  eps = 1e-15
+) {
+
+  if (!is.null(subset)) {
+    newdata <- newdata[subset, , drop = FALSE]
+    newy    <- newy[subset]
+  }
+
+  # Apply the same preparation used during prediction
+  newdata_prep <- prepare_nb_data(
+    model$formula,
+    newdata,
+    template = model$X_train
+  )
+
+  newdata_prep <- impute_nb_data(
+    newdata_prep,
+    X_train = model$X_train
+  )
+
+  # Multiclass posterior probabilities
+  probs <- predict(
+    model$model,
+    newdata = newdata_prep[, model$features, drop = FALSE],
+    type = "prob"
+  )
+
+  probs <- as.matrix(probs)
+
+  # Binary true response:
+  # 0 = no effect
+  # 1 = any non-zero class
+  y_bin <- as.integer(as.character(newy) != "0")
+
+  # Collapse multiclass probabilities
+  p_effect <- 1 - probs[, "0"]
+
+  # Protect against log(0)
+  p_effect <- pmax(
+    pmin(p_effect, 1 - eps),
+    eps
+  )
+
+  # Binary cross-entropy / log loss
+  -mean(
+    y_bin * log(p_effect) +
+      (1 - y_bin) * log(1 - p_effect)
+  )
+}

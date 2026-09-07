@@ -33,6 +33,8 @@ print(mod$cv_accuracy)
 
 cosmix $ models $ naivebayes $ accuracy(model = mod, newdata = cosmix $ data_train, newy = cosmix $ data_train $ effect_class)
 cosmix $ models $ naivebayes $ accuracy(model = mod, newdata = cosmix $ data_test,  newy = cosmix $ data_test  $ effect_class)
-cosmix $ models $ naivebayes $ confusion_matrix(model = mod, newdata = cosmix $ data_test, newy = cosmix $ data_test $ effect_class)
+
+cosmix $ models $ naivebayes $ confusion_matrix(model = mod, newdata = cosmix $ data_test, newy = cosmix $ data_test $ effect_class, binarize = TRUE)
+cosmix $ models $ naivebayes $ cross_entropy(model = mod, newdata = cosmix $ data_test, newy = cosmix $ data_test $ effect_class)
 
 cosmix $ models $ naivebayes $ variable_importance(mod)
