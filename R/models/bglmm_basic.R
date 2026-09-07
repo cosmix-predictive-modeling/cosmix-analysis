@@ -29,7 +29,7 @@ mod <- readRDS("exports/bglmm_basic.rds")
 
 cosmix $ models $ bglmm $ accuracy(model = mod, newdata = cosmix $ data_train, newy = cosmix $ data_train $ effect_class)
 
-data_test <- cosmix $ data_test_all
+data_test <- cosmix $ data_test
 data_train <- cosmix $ data_train
 data_test $ pesticide <- 
   ifelse( data_test $ pesticide %in% data_train $ pesticide,

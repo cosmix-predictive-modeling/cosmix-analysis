@@ -44,7 +44,13 @@ accuracy <- function(model, newdata, newy, summary = TRUE,
     newy        <- binarize(newy)
   }
 
-  mean(pred_labels == newy)
+
+  n_NA <- sum(is.na(pred_labels))
+  if(n_NA > 0) {
+    msg <- paste0("Ignoring ", n_NA, " NA predictions.")
+    warning(msg)
+  }
+  mean(pred_labels == newy, na.rm = TRUE)
 }
 
 #' Confusion matrix (via caret) for a brmsfit model.
