@@ -1,6 +1,6 @@
 box::use(
   dplyr[mutate, select, any_of, case_when, coalesce],
-  stats[kruskal.test, chisq.test, var, cor]
+  stats[median, var, cor, kruskal.test, chisq.test]
 )
 
 # Columns excluded by domain logic regardless of any statistical screening.
@@ -244,6 +244,38 @@ make_preprocess_fn <- function(
   # ---------------------------------------------------------------------------
   # Numeric normalisation — fitted on training data, applied to any dataset
   # ---------------------------------------------------------------------------
+  # Learn numeric imputation values from training data only, after screening.
+  # Keep the target untouched. All-missing retained columns have no median.
+  if (is.null(train_t)) train_t <- base_transform(data_train)
+  train_kept <- select(train_t, -any_of(c(cols_to_drop, target_col)))
+  impute_cols <- names(train_kept)[vapply(train_kept, is.numeric, logical(1))]
+  train_medians <- vapply(
+    train_kept[impute_cols], median, numeric(1), na.rm = TRUE
+  )
+  invalid_medians <- names(train_medians)[!is.finite(train_medians)]
+  if (length(invalid_medians) > 0L) {
+    stop(
+      "Cannot learn a finite training median for: ",
+      paste(invalid_medians, collapse = ", "),
+      ". Remove these features or define an explicit fallback."
+    )
+  }
+
+  impute_numeric <- function(data) {
+    for (col in impute_cols) {
+      if (!col %in% names(data)) {
+        stop("Missing numeric feature required for imputation: ", col)
+      }
+      x <- data[[col]]
+      x[is.na(x)] <- train_medians[[col]]
+      data[[col]] <- x
+    }
+    data
+  }
+
+  # Fit optional scaling on the same imputed training values used by the model.
+  train_t <- impute_numeric(train_t)
+
   num_scale <- NULL
 
   if (normalize_numeric) {
@@ -272,7 +304,8 @@ make_preprocess_fn <- function(
   function(data) {
     result <- data |>
       base_transform() |>
-      select(-any_of(cols_to_drop))
+      select(-any_of(cols_to_drop)) |> 
+      impute_numeric()
 
     if (!is.null(num_scale)) {
       for (col in intersect(num_scale$cols, names(result))) {

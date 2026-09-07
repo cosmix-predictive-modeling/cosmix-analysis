@@ -1,5 +1,5 @@
-box::use(./cosmix)
-
+cosmix$data_train |>
+  summary()
 
 
 train_pesticides <- cosmix$data_train$pesticide |> unique()
