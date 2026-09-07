@@ -89,3 +89,69 @@ confusion_matrix <- function(model, newdata, newy,
     confusionMatrix(as.factor(pred_labels), as.factor(newy))
   }
 }
+
+
+
+#' Binary cross-entropy loss of a brmsfit model.
+#'
+#' Collapses all non-"0" classes into binary class "1" and computes
+#' cross-entropy from posterior mean class probabilities.
+#'
+#' @param model A `brmsfit` object returned by [train()].
+#' @param newdata A data frame of new observations.
+#' @param newy Factor or character vector of true class labels.
+#' @param subset Integer index vector to restrict evaluation to a subset of
+#'   rows (e.g. \code{cosmix$test_seen_idx}). NULL uses all rows.
+#' @param eps Small value used to clip probabilities away from 0 and 1.
+#'
+#' @return A scalar binary cross-entropy value.
+#'
+#' @export
+cross_entropy <- function(
+  model,
+  newdata,
+  newy,
+  subset = NULL,
+  eps = 1e-15
+) {
+  box::use(brms[posterior_epred])
+
+  # Capture class levels before subsetting
+  class_levels <- levels(as.factor(newy))
+
+  if (!is.null(subset)) {
+    newdata <- newdata[subset, , drop = FALSE]
+    newy    <- newy[subset]
+  }
+
+  # [draws x observations x classes]
+  probs <- posterior_epred(
+    model,
+    newdata = newdata,
+    allow_new_levels = TRUE
+  )
+
+  # Posterior mean probabilities: [observations x classes]
+  mean_probs <- apply(probs, c(2, 3), mean)
+
+  colnames(mean_probs) <- class_levels
+
+  # Binary truth:
+  # 0 = no effect
+  # 1 = any non-zero class
+  y_bin <- as.integer(as.character(newy) != "0")
+
+  # Binary probability of effect
+  p_effect <- 1 - mean_probs[, "0"]
+
+  # Avoid log(0)
+  p_effect <- pmax(
+    pmin(p_effect, 1 - eps),
+    eps
+  )
+
+  -mean(
+    y_bin * log(p_effect) +
+      (1 - y_bin) * log(1 - p_effect)
+  )
+}

@@ -39,5 +39,5 @@ data_test $ pesticide <-
 cosmix $ models $ bglmm $ accuracy(model = mod, newdata = data_test,  newy = data_test  $ effect_class)
 cosmix $ models $ bglmm $ confusion_matrix(model = mod, newdata = data_test, newy = data_test $ effect_class)
 cosmix $ models $ bglmm $ confusion_matrix(model = mod, newdata = data_test, newy = data_test $ effect_class, binarize = TRUE)
-
+cosmix $ models $ bglmm $ cross_entropy(model = mod, newdata = data_test, newy = data_test $ effect_class)
 # saveRDS(mod, file = "exports/bglmm_basic.rds")
