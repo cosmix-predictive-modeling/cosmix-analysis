@@ -357,7 +357,7 @@ make_preprocess_fn <- function(
   preprocess <- function(data) {
     result <- data |>
       base_transform() |>
-      impute_numeric() |>
+      # impute_numeric() |>
       add_threshold_features() |>
       select(-any_of(cols_to_drop))
 

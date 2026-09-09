@@ -1,9 +1,6 @@
 # Umbrales por (pesticide_type, endpoint), con folds externos ya definidos.
 # Solo requiere R base y stats. Uso al final de este archivo.
-# Positivo = effect_class en {1, 2}; regla ordinaria: hu_log > threshold.
-# Para las reglas constantes, threshold exporta min(training del grupo)-1
-# o max(training del grupo)+1. decision_rule conserva la prediccion constante,
-# incluso fuera del rango de training. CV mantiene las reglas originales.
+# Positivo = effect_class en {1, 2}; regla: hu_log > threshold.
 #
 # CV selecciona un percentil por grupo, no un umbral absoluto compartido
 # entre folds: cada umbral se calcula SOLO con los hu_log del training fold.
@@ -46,9 +43,7 @@ run_threshold_cv <- function(data_train, data_test, foldid,
       stop(label, ": faltan columnas requeridas.")
     }
     data <- as.data.frame(data)
-    if (!is.numeric(data$hu_log) || any(!is.finite(data$hu_log))) {
-      stop(label, ": hu_log debe ser numerico, finito y sin NA.")
-    }
+    data$hu_log <- ifelse(is.na(data$hu_log), median(data_train$hu_log, na.rm = TRUE), data$hu_log)
     for (col in c("endpoint", "pesticide_type")) {
       data[[col]] <- as.character(data[[col]])
       if (anyNA(data[[col]]) || any(!nzchar(trimws(data[[col]])))) {
@@ -118,7 +113,6 @@ run_threshold_cv <- function(data_train, data_test, foldid,
     } else "ok"
 
     selected <- cut <- score <- NA_real_
-    decision_rule <- NA_character_
     if (status == "ok") {
       best <- which(is.finite(scores) & scores >= max(scores, na.rm = TRUE) - 1e-12)
       # Desempate determinista: percentil mas cercano a 0.5, luego el menor.
@@ -126,19 +120,11 @@ run_threshold_cv <- function(data_train, data_test, foldid,
       selected <- candidates[best]
       cut <- thresholds_for(x)[best]
       score <- scores[best]
-      decision_rule <- "threshold"
-      if (selected == -1) {
-        cut <- min(x) - 1
-        decision_rule <- "always_positive"
-      } else if (selected == 2) {
-        cut <- max(x) + 1
-        decision_rule <- "always_negative"
-      }
     }
     threshold_rows[[g]] <- cbind(group, data.frame(
       n_train = length(y), n_negative = sum(y == 0L), n_positive = sum(y == 1L),
       n_cv = cv_n, n_cv_folds = cv_folds, selected_percentile = selected,
-      threshold = cut, decision_rule = decision_rule, cv_accuracy = score, status = status
+      threshold = cut, cv_accuracy = score, status = status
     ))
   }
 
@@ -148,7 +134,6 @@ run_threshold_cv <- function(data_train, data_test, foldid,
 
   # Asignacion explicita para conservar exactamente el orden del test.
   test$threshold <- NA_real_
-  test$decision_rule <- NA_character_
   test$prediction <- NA_integer_
   test$prediction_status <- "unseen_combination"
   for (g in seq_len(nrow(thresholds))) {
@@ -158,12 +143,7 @@ run_threshold_cv <- function(data_train, data_test, foldid,
     test$prediction_status[ii] <- rule$status
     if (rule$status == "ok") {
       test$threshold[ii] <- rule$threshold
-      test$decision_rule[ii] <- rule$decision_rule
-      test$prediction[ii] <- switch(rule$decision_rule,
-        always_positive = rep(1L, length(ii)),
-        always_negative = rep(0L, length(ii)),
-        threshold = as.integer(test$hu_log[ii] > rule$threshold)
-      )
+      test$prediction[ii] <- as.integer(test$hu_log[ii] > rule$threshold)
     }
   }
 

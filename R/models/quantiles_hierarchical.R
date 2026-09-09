@@ -31,9 +31,8 @@ run_hierarchical_threshold_cv <- function(data_train, data_test, foldid,
     if (!all(required %in% names(data))) stop(label, ": faltan columnas requeridas.")
     data <- as.data.frame(data)
     if (!nrow(data)) stop(label, ": dataset vacio.")
-    if (!is.numeric(data$hu_log) || any(!is.finite(data$hu_log))) {
-      stop(label, ": hu_log debe ser numerico, finito y sin NA.")
-    }
+    data$hu_log <- ifelse(is.na(data$hu_log), median(data_train$hu_log, na.rm = TRUE), data$hu_log)
+
     for (col in c("endpoint", levels)) {
       data[[col]] <- trimws(as.character(data[[col]]))
       data[[col]][!is.na(data[[col]]) & data[[col]] == ""] <- NA_character_
