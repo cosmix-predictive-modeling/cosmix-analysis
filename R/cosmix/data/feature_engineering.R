@@ -3,6 +3,15 @@ box::use(
   stats[median, var, cor, kruskal.test, chisq.test]
 )
 
+# Add your module import, as requested:
+box::use(
+  ./quantile_thresholds[get_quantile_thresholds],
+  ./folds[make_pesticide_folds]
+)
+# This is a SUPERVISED preprocessing factory: refit it inside every downstream
+# validation fold. Thresholds fitted using all training labels are not OOF
+# features for that same training set. Test transforms never read test labels.
+
 # Columns excluded by domain logic regardless of any statistical screening.
 # These are identifiers or grouping variables that should not be used as
 # predictive features (reference_id is used as a random effect, not a feature).
@@ -159,12 +168,17 @@ make_preprocess_fn <- function(
     unique_pct_threshold  = 0.05,
     kw_eta2_threshold     = 0.01,
     cramers_v_threshold   = 0.05,
-    cor_threshold         = 0.95
+    cor_threshold         = 0.95,
+    threshold_probs       = seq(0, 1, by = 0.01)
 ) {
 
   # We may need the transformed training data both for screening and for
   # computing normalisation stats, so track it in a single variable.
   train_t <- NULL
+  threshold_feature_names <- c("hu_log_threshold", "hu_log_minus_threshold")
+  if (target_col %in% c("hu_log", threshold_feature_names)) {
+    stop("target_col must not name a derived threshold feature or hu_log.")
+  }
 
   base_transform <- function(data) {
     data |>
@@ -249,8 +263,11 @@ make_preprocess_fn <- function(
   if (is.null(train_t)) train_t <- base_transform(data_train)
   train_kept <- select(train_t, -any_of(c(cols_to_drop, target_col)))
   impute_cols <- names(train_kept)[vapply(train_kept, is.numeric, logical(1))]
+  # hu_log is required for threshold fitting even if screening removes it
+  # from the final predictor set. Impute it before adding the new features.
+  impute_cols <- union(impute_cols, "hu_log")
   train_medians <- vapply(
-    train_kept[impute_cols], median, numeric(1), na.rm = TRUE
+    train_t[impute_cols], median, numeric(1), na.rm = TRUE
   )
   invalid_medians <- names(train_medians)[!is.finite(train_medians)]
   if (length(invalid_medians) > 0L) {
@@ -276,6 +293,36 @@ make_preprocess_fn <- function(
   # Fit optional scaling on the same imputed training values used by the model.
   train_t <- impute_numeric(train_t)
 
+  # Learn the threshold table ONCE, using imputed TRAINING data only.
+  threshold_table <- get_quantile_thresholds(
+    data_train = train_t,
+    foldid = make_pesticide_folds(train_t),
+    target_col = target_col,
+    probs = threshold_probs
+  )
+
+  add_threshold_features <- function(data) {
+    # Assign by group without joins, preserving row count and order.
+    # Keep identifiers here even if screening drops them from final output.
+    data$hu_log_threshold <- NA_real_
+    for (g in seq_len(nrow(threshold_table))) {
+      rule <- threshold_table[g, , drop = FALSE]
+      ii <- which(as.character(data$pesticide_type) == rule$pesticide_type &
+                    as.character(data$endpoint) == rule$endpoint)
+      data$hu_log_threshold[ii] <- rule$threshold
+    }
+    data$hu_log_minus_threshold <- data$hu_log - data$hu_log_threshold
+    if (anyNA(data$hu_log_threshold)) {
+      warning(sum(is.na(data$hu_log_threshold)),
+              " rows lack an estimable training threshold (unseen group or insufficient CV support).")
+    }
+    data
+  }
+  # New features are added after screening and imputation, before scaling.
+  # They are deliberately retained; do not screen away these requested features.
+  cols_to_drop <- setdiff(cols_to_drop, threshold_feature_names)
+  train_t <- add_threshold_features(train_t)
+
   num_scale <- NULL
 
   if (normalize_numeric) {
@@ -288,6 +335,12 @@ make_preprocess_fn <- function(
     if (length(num_cols) > 0L) {
       col_min   <- vapply(train_kept[num_cols], min, numeric(1), na.rm = TRUE)
       col_max   <- vapply(train_kept[num_cols], max, numeric(1), na.rm = TRUE)
+      # A threshold feature with no supported training group remains NA;
+      # no train scaling range exists for it. Do not invent one from test.
+      valid_scale <- is.finite(col_min) & is.finite(col_max)
+      num_cols <- num_cols[valid_scale]
+      col_min <- col_min[valid_scale]
+      col_max <- col_max[valid_scale]
       col_range <- col_max - col_min
       # Constant columns should have been removed by NZV screening, but guard
       # against zero division just in case.
@@ -301,11 +354,12 @@ make_preprocess_fn <- function(
     }
   }
 
-  function(data) {
+  preprocess <- function(data) {
     result <- data |>
       base_transform() |>
-      select(-any_of(cols_to_drop)) |> 
-      impute_numeric()
+      impute_numeric() |>
+      add_threshold_features() |>
+      select(-any_of(cols_to_drop))
 
     if (!is.null(num_scale)) {
       for (col in intersect(num_scale$cols, names(result))) {
@@ -315,4 +369,8 @@ make_preprocess_fn <- function(
 
     result
   }
+  # Inspect fitted values without adding diagnostics or outcome summaries
+  # to the model's predictor matrix.
+  attr(preprocess, "thresholds") <- threshold_table
+  preprocess
 }
