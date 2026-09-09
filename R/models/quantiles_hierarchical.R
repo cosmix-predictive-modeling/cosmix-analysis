@@ -399,3 +399,34 @@ results$cv_n_min
 results$test_metrics
 results$test_metrics_by_level
 results$test_predictions
+
+library(dplyr)
+
+
+thresholds_df <- results$test_predictions |>
+  dplyr::distinct(pesticide, endpoint, threshold, level_used, group_used, n_train_used)
+
+train_df <- cosmix$data_train |>
+  inner_join(thresholds_df, by = c("pesticide", "endpoint")) |>
+  transmute(x = hu_log - threshold, y = effect_class != "0")
+test_df <- cosmix$data_test |>
+  inner_join(thresholds_df, by = c("pesticide", "endpoint")) |>
+  transmute(x = hu_log - threshold, y = effect_class != "0")
+
+
+y_train <- train_df$y
+y_test <- test_df$y
+
+mod <- glm(y ~ x - 1, data = train_df, family = "binomial")
+mod
+
+probs_train <- predict(mod, type = "response")
+preds_train <- probs_train > 0.5
+probs_test <- predict(mod, newdata = test_df, type = "response")
+preds_test <- probs_test > 0.5
+
+# Accuracy
+mean(preds_train == y_train)
+mean(preds_test == y_test)
+
+mean(-y_test * log(probs_test) - (1-y_test) * log(1-probs_test))
