@@ -8,6 +8,7 @@ cosmix$data_test |>
   summary()
 
 cosmix$data_train |> count(.by = endpoint, sort = TRUE)
+cosmix$data_train |> count(.by = endpoint_group, sort = TRUE)
 
 cosmix$data_train |> count(.by = pesticide_type, sort = TRUE)
 
@@ -26,7 +27,6 @@ all(test_combos %in% train_combos)
 cosmix$data_train |> group_by(endpoint, pesticide_type) |> count(sort = TRUE) |> arrange(n)
 cosmix$data_test |> group_by(endpoint, pesticide_type) |> count(sort = TRUE) |> arrange(n)
 
-cosmix$data_train$hu |> summary()
 cosmix$data_train$hu_log |> summary()
 
 cosmix$data_train |> 

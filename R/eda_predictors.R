@@ -26,11 +26,11 @@ eta <- function(cat, num) {
 
 # ── Association matrix ────────────────────────────────────────────────────────
 
-preds <- cosmix$data_train |> select(endpoint, pesticide_type, hu_log)
+preds <- cosmix$data_train |> select(-effect_class)
 vars  <- names(preds)
 types <- sapply(preds, function(x) if (is.numeric(x)) "num" else "cat")
 
-assoc <- matrix(NA_real_, nrow = 3, ncol = 3, dimnames = list(vars, vars))
+assoc <- matrix(NA_real_, nrow = length(vars), ncol = length(vars), dimnames = list(vars, vars))
 diag(assoc) <- 1
 
 for (i in seq_along(vars)) {
