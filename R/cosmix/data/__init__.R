@@ -1,15 +1,12 @@
 box::use(
   ./import[import],
   ./split[split],
-  ./feature_engineering[make_preprocess_fn],
+  ./feature_engineering[preprocess],
   ./folds[make_pesticide_folds]
 )
 
 data_raw   <- import()
-# data_raw   <- blind(data_raw)
 data_split <- split(data_raw)
-
-preprocess <- make_preprocess_fn(data_split$train, screen = TRUE)
 
 #' @export
 data_train <- preprocess(data_split$train)
