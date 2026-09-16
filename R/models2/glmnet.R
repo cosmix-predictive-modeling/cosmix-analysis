@@ -95,15 +95,18 @@ View(coefs_1se)
 # )
 
 # # ── Drop predictor importance ─────────────────────────────────────────────────
+predictor_importance <- readRDS("exports/glmnet_predictor_importance.rds")
 
-predictor_importance <- cosmix $ models $ glmnet $ drop_predictor_importance(
-  formula = fml,
-  data_train = cosmix $ data_train,
-  data_test = cosmix $ data_test,
-  y_train = y_train,
-  y_test = y_test,
-  baseline_train = cosmix $ models $ glmnet $ accuracy (model = mod, newx = X_train, newy = y_train),
-  baseline_test = cosmix $ models $ glmnet $ accuracy (model = mod, newx = X_test, newy = y_test),
-  alpha = 1,
-  foldid = foldid
-)
+
+# predictor_importance <- cosmix $ models $ glmnet $ drop_predictor_importance(
+#   formula = fml,
+#   data_train = cosmix $ data_train,
+#   data_test = cosmix $ data_test,
+#   y_train = y_train,
+#   y_test = y_test,
+#   baseline_train = cosmix $ models $ glmnet $ accuracy (model = mod, newx = X_train, newy = y_train),
+#   baseline_test = cosmix $ models $ glmnet $ accuracy (model = mod, newx = X_test, newy = y_test),
+#   alpha = 1,
+#   foldid = foldid
+# )
+# saveRDS(predictor_importance, "exports/glmnet_predictor_importance.rds")
