@@ -87,5 +87,3 @@ retained <- c(retained, retained_interaction)
 
 # All feature were retained
 setdiff(names(cosmix$data_train), retained)
-
-cosmix$data_train 
