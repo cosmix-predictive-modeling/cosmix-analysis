@@ -9,7 +9,7 @@ binarize <- function(x) ifelse(x == "0", "0", "1")
 #' @param subset Integer index vector to restrict evaluation to a subset of
 #'   rows (e.g. \code{cosmix$test_seen_idx}). NULL uses all rows.
 #' @export
-accuracy <- function(model, newx, newy, s = "lambda.min", binarize = FALSE, subset = NULL) {
+accuracy <- function(model, newx, newy, s = "lambda.1se", binarize = FALSE, subset = NULL) {
   if (!is.null(subset)) {
     newx <- newx[subset, , drop = FALSE]
     newy <- newy[subset]
@@ -29,7 +29,7 @@ accuracy <- function(model, newx, newy, s = "lambda.min", binarize = FALSE, subs
 #' @param subset Integer index vector to restrict evaluation to a subset of
 #'   rows (e.g. \code{cosmix$test_seen_idx}). NULL uses all rows.
 #' @export
-confusion_matrix <- function(model, newx, newy, s = "lambda.min", binarize = FALSE, subset = NULL) {
+confusion_matrix <- function(model, newx, newy, s = "lambda.1se", binarize = FALSE, subset = NULL) {
   box::use(caret[confusionMatrix])
   if (!is.null(subset)) {
     newx <- newx[subset, , drop = FALSE]
@@ -58,7 +58,7 @@ cross_entropy <- function(
   model,
   newx,
   newy,
-  s = "lambda.min",
+  s = "lambda.1se",
   subset = NULL,
   eps = 1e-15
 ) {

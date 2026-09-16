@@ -125,7 +125,7 @@ drop_predictor_importance <- function(formula,
     stats[terms, as.formula]
   )
 
-  all_terms  <- attr(terms(formula), "term.labels")
+  all_terms  <- attr(terms(formula, data = data_train), "term.labels")
   response   <- deparse(formula[[2]])
 
   # Base predictors are terms without ':'

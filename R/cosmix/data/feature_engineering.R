@@ -37,5 +37,8 @@ preprocess <- function(data) {
       sediment,
 
       effect_class
-    ) 
+    ) |>
+    mutate(
+      across(where(is.numeric), \(x) (x - min(x, na.rm = TRUE)) / (max(x, na.rm = TRUE) - min(x, na.rm = TRUE)))
+    )
 }
