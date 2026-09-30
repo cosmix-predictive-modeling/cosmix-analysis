@@ -1859,8 +1859,7 @@ results <- run_hierarchical_threshold_cv_final(
       cosmix$data_train
     ),
 
-  n_min_grid =
-    100:200,
+  n_min_grid = 112, #100:200,
 
   hierarchy_levels =
     HIERARCHY_LEVELS
@@ -1975,26 +1974,22 @@ probs_test <- predict(
 
 probs_test <- coalesce(probs_test, 0.32)
 
-prods_test <- probs_test > 0.5
+preds_test <- probs_test > 0.5
 
 
-# Accuracy
+# ... All metrics are for the binary prediction problem!
 
-mean(
-  preds_train ==
-    y_train
-)
+# Accuracy train
+mean(preds_train == y_train)
 
-mean(
-  preds_test ==
-    y_test
-)
+# Accuracy test
+mean(preds_test == y_test)
 
+# Accuracy seen
+mean( (preds_test == y_test)[cosmix$test_seen_idx] )
+
+# Accuracy unseen
+mean( (preds_test == y_test)[cosmix$test_unseen_idx] )
 
 # Cross-entropy
-
-mean(
-  -y_test * log(probs_test) -
-    (1 - y_test) *
-    log(1 - probs_test)
-)
+mean(-y_test * log(probs_test) - (1 - y_test) * log(1 - probs_test))

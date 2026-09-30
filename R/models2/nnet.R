@@ -197,9 +197,9 @@ metrics_dl <- function(net, dl, binarize = FALSE, eps = 1e-15) {
 
 unk_idx  <- length(pest_levels) + 1L
 unk_prob <- 0.10   # probability of replacing a known pesticide with UNK
-foldid   <- cosmix$make_pesticide_folds(cosmix$data_train)
+foldid   <- cosmix$make_pesticide_folds(cosmix$data_train, n_folds = 10)
 n_folds  <- max(foldid)
-patience <- 15L
+patience <- 25L
 
 
 # ── train_nnet_cv ──────────────────────────────────────────────────────────────
@@ -226,9 +226,9 @@ patience <- 15L
 #   net                           final trained CosmixNet
 
 train_nnet_cv <- function(
-  lr_grid = c(1e-3),
-  dropout_grid = c(0.3),
-  hidden_grid = list(c(32L, 16L), c(64L, 32L), c(128L, 64L)),
+  lr_grid = c(1e-2, 1e-3, 1e-4),
+  dropout_grid = c(0.1, 0.2, 0.3, 0.4),
+  hidden_grid = list(c(32L, 16L), c(64L, 32L), c(128L, 64L), c(32L, 16L, 8L), c(64L, 32L, 16L)),
   max_epoch = 200,
   init_hidden  = hidden_grid[[1]],
   init_dropout = dropout_grid[[1]]
@@ -487,8 +487,51 @@ test_ds_seen   <- cosmix_ds(prep_inputs(
 test_ds_unseen <- cosmix_ds(prep_inputs(
   cosmix$data_test[cosmix$test_unseen_idx, ], levels_list, pest_levels, num_means, sediment_mean))
 
-cat("Test  acc (seen):   ", round(accuracy_dl(net, dataloader(test_ds_seen,   batch_size = 512L)), 4), "\n")
-cat("Test  acc (unseen): ", round(accuracy_dl(net, dataloader(test_ds_unseen, batch_size = 512L)), 4), "\n")
+cat("Test  acc (seen):   ", round(accuracy_dl(net, dataloader(test_ds_seen,   batch_size = 512L), binarize = TRUE), 4), "\n")
+cat("Test  acc (unseen): ", round(accuracy_dl(net, dataloader(test_ds_unseen, batch_size = 512L), binarize = TRUE), 4), "\n")
 
 m <- metrics_dl(net, test_dl, binarize = TRUE)
 m
+
+
+# ── Save fit ─────────────────────────────────────────────────────────────────
+# Torch tensors cannot go through saveRDS, so the network is written with
+# torch_save(); the CV results and preprocessing constants are plain R objects
+# and saved separately as RDS.
+
+# if (!dir.exists("exports")) dir.create("exports")
+
+# torch_save(net, "exports/nnet_v2.pt")
+
+saveRDS(
+  list(
+    best_hp       = cv_fit$best_hp,   # hidden, dropout, lr, epoch
+    cv            = cv_fit[c("lr_cv", "dropout_cv", "hidden_cv", "epoch_cv")],
+    cat_vars      = cat_vars,
+    num_vars      = num_vars,
+    levels_list   = levels_list,
+    pest_levels   = pest_levels,
+    num_means     = num_means,
+    sediment_mean = sediment_mean,
+    d_in          = d_in
+  ),
+  "exports/nnet_v2_meta.rds"
+)
+
+
+# ── Restore fit (in a new session) ───────────────────────────────────────────
+# Run everything above the "Run" section first so the helpers (prep_inputs,
+# cosmix_ds, accuracy_dl, metrics_dl) and the data objects are defined, then:
+#
+  library(torch)
+  library(coro)
+
+  net  <- torch_load("exports/nnet_v2.pt")
+  net$eval()
+  meta <- readRDS("exports/nnet_v2_meta.rds")
+
+  # Score data with the saved preprocessing constants, e.g. the test set:
+  te      <- prep_inputs(cosmix$data_test, meta$levels_list, meta$pest_levels,
+                         meta$num_means, meta$sediment_mean)
+  test_dl <- dataloader(cosmix_ds(te), batch_size = 512L)
+  accuracy_dl(net, test_dl, binarize = TRUE)

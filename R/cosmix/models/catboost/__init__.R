@@ -1,8 +1,11 @@
 #' @export
-box::use(./utils[compute_scale_params, prepare_data, get_factor_levels, compute_class_weights, make_pool])
+box::use(./utils[prepare_data, get_factor_levels, compute_class_weights, make_pool])
 
 #' @export
 box::use(./train[train])
+
+#' @export
+box::use(./train_v2[train_v2])
 
 #' @export
 box::use(./test[predict_catboost, accuracy, confusion_matrix, cross_entropy])

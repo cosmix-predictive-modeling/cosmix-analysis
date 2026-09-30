@@ -1,24 +1,3 @@
-#' Compute min-max scale parameters from a data frame.
-#'
-#' Records the min and max of each specified column in `df`. Pass the result
-#' to [prepare_data()] so the same scaling is applied consistently across
-#' training and test splits.
-#'
-#' @param df A data frame (typically the training set).
-#' @param cols Character vector of column names to compute parameters for.
-#'
-#' @return A named list; each element is a list with `$min` and `$max`.
-#'
-#' @export
-compute_scale_params <- function(df, cols) {
-  box::use(stats[setNames])
-  lapply(setNames(cols, cols), function(col) {
-    list(min = min(df[[col]], na.rm = TRUE),
-         max = max(df[[col]], na.rm = TRUE))
-  })
-}
-
-
 #' Prepare a data frame for CatBoost.
 #'
 #' Applies the full preparation pipeline in the same order as the sandbox:
@@ -39,7 +18,7 @@ compute_scale_params <- function(df, cols) {
 #'   factor column.
 #'
 #' @export
-prepare_data <- function(df, y_col, x_cols, scale_params, scale_cols, factor_levels = NULL) {
+prepare_data <- function(df, y_col, x_cols,factor_levels = NULL) {
   box::use(dplyr[select, mutate, across, all_of, .data])
 
   prepared <- df |>
@@ -55,13 +34,7 @@ prepare_data <- function(df, y_col, x_cols, scale_params, scale_cols, factor_lev
       }
     }
   }
-
-  # Min-max scaling
-  for (col in scale_cols) {
-    p <- scale_params[[col]]
-    prepared[[col]] <- (prepared[[col]] - p$min) / (p$max - p$min)
-  }
-
+  
   prepared
 }
 

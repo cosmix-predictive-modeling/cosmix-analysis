@@ -8,4 +8,7 @@ box::use(./train[train])
 box::use(./train_v2[train_v2])
 
 #' @export
+box::use(./train_v3[train_v3])
+
+#' @export
 box::use(./test[predict_knn_gower, accuracy, confusion_matrix])

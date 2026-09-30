@@ -27,7 +27,7 @@ chars_to_factors <- function(df) {
 #'
 #' @export
 gower_feature_names <- function(data, formula) {
-  term_lbls <- attr(stats::terms(formula), "term.labels")
+  term_lbls <- attr(stats::terms(formula, data = data), "term.labels")
   valid     <- intersect(term_lbls, names(data))
   dropped   <- setdiff(term_lbls, valid)
   if (length(dropped) > 0L)
