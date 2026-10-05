@@ -20,8 +20,9 @@ foldid <- cosmix $ make_pesticide_folds_indirect(cosmix $ data_train_indirect)
 mod <- cosmix $ models $ glmnet $ train(X = X_train, y = y_train, foldid = foldid)
 plot(mod)
 
-cosmix $ models $ glmnet $ accuracy (model = mod, newx = X_train, newy = y_train)
-cosmix $ models $ glmnet $ confusion_matrix(model = mod, newx = X_train, newy = y_train)
+cosmix $ models $ glmnet $ accuracy (model = mod, newx = X_train, newy = y_train, s = "lambda.1se")
+cosmix $ models $ glmnet $ accuracy (model = mod, newx = X_train, newy = y_train, s = "lambda.min")
+cosmix $ models $ glmnet $ confusion_matrix(model = mod, newx = X_train, newy = y_train, s = "lambda.min")
 
 
 X_test <- cosmix $ models $ glmnet $ create_model_matrix(fml, cosmix$data_test_indirect, template = X_train) |>
@@ -29,13 +30,13 @@ X_test <- cosmix $ models $ glmnet $ create_model_matrix(fml, cosmix$data_test_i
 y_test <- cosmix $ data_test_indirect $ effect_class
 
 
-cosmix $ models $ glmnet $ accuracy (model = mod, newx = X_test, newy = y_test)
-cosmix $ models $ glmnet $ confusion_matrix(model = mod, newx = X_test, newy = y_test)
+cosmix $ models $ glmnet $ accuracy (model = mod, newx = X_test, newy = y_test, s = "lambda.min")
+cosmix $ models $ glmnet $ confusion_matrix(model = mod, newx = X_test, newy = y_test, s = "lambda.min")
 
 # Binary reduction
-cosmix $ models $ glmnet $ accuracy (model = mod, newx = X_test, newy = y_test, binarize = TRUE)
-cosmix $ models $ glmnet $ cross_entropy (model = mod, newx = X_test, newy = y_test)
-cosmix $ models $ glmnet $ confusion_matrix(model = mod, newx = X_test, newy = y_test, binarize = TRUE)
+cosmix $ models $ glmnet $ accuracy (model = mod, newx = X_test, newy = y_test, binarize = TRUE, s = "lambda.min")
+cosmix $ models $ glmnet $ cross_entropy (model = mod, newx = X_test, newy = y_test, s = "lambda.min")
+cosmix $ models $ glmnet $ confusion_matrix(model = mod, newx = X_test, newy = y_test, binarize = TRUE, s = "lambda.min")
 
 # Pesticides seen during training
 cosmix$models$glmnet$accuracy(model = mod, newx = X_test, newy = y_test, subset = cosmix$test_seen_idx_indirect, binarize = TRUE)
@@ -70,7 +71,7 @@ coef_tidy <- function(mod, s) {
     dplyr::arrange(class, dplyr::desc(abs(coef)))
 }
 
-coefs_1se <- coef_tidy(mod, "lambda.1se")
+coefs_1se <- coef_tidy(mod, "lambda.min")
 
 # How many non-zero terms per class at each lambda?
 dplyr::bind_rows(
