@@ -97,6 +97,7 @@ View(coefs_1se)
 # # ── Drop predictor importance ─────────────────────────────────────────────────
 predictor_importance <- readRDS("exports/glmnet_predictor_importance.rds")
 
+View(predictor_importance)
 
 # predictor_importance <- cosmix $ models $ glmnet $ drop_predictor_importance(
 #   formula = fml,

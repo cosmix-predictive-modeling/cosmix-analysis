@@ -20,7 +20,20 @@ binarize <- function(x) ifelse(x == "0", "0", "1")
 #'
 #' @export
 predict_knn_gower <- function(model, newdata) {
-  x_df_test   <- chars_to_factors(newdata[, model$feature_names, drop = FALSE])
+  x_df_test <- newdata[, model$feature_names, drop = FALSE]
+
+  # gower requires identical factor levels in x and y. Refactor both the test
+  # columns and the stored training columns with the union of levels, so
+  # levels seen only in newdata never match a training value (distance = 1).
+  for (col in names(x_df_test)) {
+    if (is.factor(model$train_df[[col]])) {
+      lv <- union(levels(model$train_df[[col]]), as.character(unique(x_df_test[[col]])))
+      x_df_test[[col]]      <- factor(x_df_test[[col]],        levels = lv)
+      model$train_df[[col]] <- factor(model$train_df[[col]],   levels = lv)
+    } else if (is.character(x_df_test[[col]])) {
+      x_df_test[[col]] <- as.factor(x_df_test[[col]])
+    }
+  }
   n_classes <- length(model$classes)
   k         <- model$k
 
@@ -44,6 +57,82 @@ predict_knn_gower <- function(model, newdata) {
   }
 
   factor(model$classes[preds], levels = model$classes)
+}
+
+
+#' Predict class probabilities for new observations.
+#'
+#' Probability of each class is estimated as the fraction of votes among the
+#' k nearest neighbours (with Laplace smoothing +1 to avoid zero probabilities).
+#'
+#' @param model   A `cosmix_knn_gower` model returned by [train()].
+#' @param newdata A data frame containing the predictor columns used at training.
+#'
+#' @return A numeric matrix (n_newdata × n_classes) of class probabilities,
+#'   columns ordered as `model$classes`.
+#'
+#' @export
+predict_proba_knn_gower <- function(model, newdata) {
+  x_df_test <- newdata[, model$feature_names, drop = FALSE]
+
+  # Same level-union trick as predict_knn_gower(): gower requires identical
+  # factor levels in x and y; unseen levels get distance 1.
+  for (col in names(x_df_test)) {
+    if (is.factor(model$train_df[[col]])) {
+      lv <- union(levels(model$train_df[[col]]), as.character(unique(x_df_test[[col]])))
+      x_df_test[[col]]      <- factor(x_df_test[[col]],      levels = lv)
+      model$train_df[[col]] <- factor(model$train_df[[col]], levels = lv)
+    } else if (is.character(x_df_test[[col]])) {
+      x_df_test[[col]] <- as.factor(x_df_test[[col]])
+    }
+  }
+
+  k     <- model$k
+  topn  <- gower_topn(x = x_df_test, y = model$train_df, n = k, weights = model$weights)
+  n_test   <- ncol(topn$index)
+  y_tr     <- model$y_train
+  n_classes <- length(model$classes)
+
+  probs <- matrix(0, nrow = n_test, ncol = n_classes)
+  for (i in seq_len(n_test)) {
+    nn <- topn$index[, i]
+    nn <- nn[!is.na(nn)]
+    probs[i, ] <- (tabulate(y_tr[nn], nbins = n_classes) + 1) / (length(nn) + n_classes)
+  }
+
+  colnames(probs) <- model$classes
+  probs
+}
+
+
+#' Binary cross-entropy loss of a cosmix_knn_gower model.
+#'
+#' Collapses all non-"0" classes into the positive ("1") class and evaluates
+#' the corresponding predicted probability using binary cross-entropy.
+#' Interface identical to `cosmix$models$glmnet$cross_entropy()`.
+#'
+#' @param subset Integer index vector to restrict evaluation to a subset of
+#'   rows (e.g. \code{cosmix$test_seen_idx}). NULL uses all rows.
+#' @param eps Small value used to clip probabilities away from 0 and 1.
+#' @export
+cross_entropy <- function(model, newdata, newy, subset = NULL, eps = 1e-15) {
+  if (!is.null(subset)) {
+    newdata <- newdata[subset, , drop = FALSE]
+    newy    <- newy[subset]
+  }
+
+  probs <- predict_proba_knn_gower(model, newdata)
+
+  # Binary target: 0 = no effect, 1 = any effect
+  y <- as.integer(newy != "0")
+
+  # Probability of any effect
+  p <- 1 - probs[, "0"]
+
+  # Avoid log(0)
+  p <- pmax(pmin(p, 1 - eps), eps)
+
+  -mean(y * log(p) + (1 - y) * log(1 - p))
 }
 
 

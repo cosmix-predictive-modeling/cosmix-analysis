@@ -27,8 +27,8 @@ mod <- cosmix$models$knn_gower$train_v3(
   # Widen the upper bound or add more points for a more thorough search.
   grid_1d    = c(0, exp(seq(log(0.01), log(10), length.out = 29L))),
   kmax       = 60L,
-  n_passes   = 5L,
-  n_restarts = 3L,
+  n_passes   = 4L,
+  n_restarts = 1L,
   foldid     = foldid,
   seed       = 840L,
   verbose    = TRUE
@@ -38,7 +38,7 @@ mod <- cosmix$models$knn_gower$train_v3(
 
 cat("k =", mod$k, "\n")
 
-# saveRDS(mod, "exports/knn.rds")
+saveRDS(mod, "exports/knn.rds")
 
 # Features kept (non-zero weight) sorted by importance
 kept <- sort(mod$weights_norm[mod$weights_norm > 0], decreasing = TRUE)
@@ -51,8 +51,7 @@ cosmix$models$knn_gower$accuracy(mod, data_train, data_train$effect_class)
 
 # Test accuracy (all classes)
 cosmix$models$knn_gower$accuracy(mod, data_test, data_test$effect_class)
-cosmix$models$knn_gower$accuracy(mod2, data_test, data_test$effect_class)
-cosmix$models$knn_gower$accuracy(mod3, data_test, data_test$effect_class)
+
 
 # Test accuracy — binary (no-effect vs. any-effect)
 cosmix$models$knn_gower$accuracy(mod, data_test, data_test$effect_class, binarize = TRUE)
@@ -73,3 +72,6 @@ plot(mod$cv_acc_per_k, type = "b", pch = 19,
      xlab = "k", ylab = "Mean CV accuracy",
      main = "knn_gower_v2: CV accuracy by number of neighbours")
 abline(v = mod$k, col = "steelblue", lty = 2)
+
+
+cosmix$models$knn_gower$cross_entropy(mod, data_test, data_test$effect_class)
