@@ -1,0 +1,167 @@
+box::use(R/cosmix)
+
+y_col  <- "effect_class"
+x_cols <- setdiff(colnames(cosmix$data_train_indirect), y_col)
+
+
+# --------------------------- 1) Data preparation ----------------------
+
+train_df <- cosmix$models$catboost$prepare_data(
+  df     = cosmix$data_train_indirect,
+  y_col  = y_col,
+  x_cols = x_cols
+)
+
+factor_levels <- cosmix$models$catboost$get_factor_levels(train_df, x_cols)
+
+test_df <- cosmix$models$catboost$prepare_data(
+  df            = cosmix$data_test_indirect,
+  y_col         = y_col,
+  x_cols        = x_cols,
+  factor_levels = factor_levels
+)
+
+
+# --------------------------- 2) Pesticide-aware CV folds --------------
+# Same fold scheme used by the other models: each validation fold mixes
+# ~50% seen / ~50% unseen pesticides.
+
+foldid <- cosmix$make_pesticide_folds_indirect(cosmix$data_train_indirect, n_folds = 10)
+
+
+# --------------------------- 3) Cross-validated training curve --------
+# train_v2 traces the per-fold validation accuracy across the boosting
+# budget. We ignore its internal (max-mean) iteration pick below and apply
+# our own selection rule to fit$cv.
+
+fit <- cosmix$models$catboost$train_v2(
+  X_df        = train_df[, x_cols],
+  y           = train_df$y,
+  foldid      = foldid,
+  iterations  = 1000,
+  eval_period = 20,
+  verbose     = TRUE
+)
+
+
+# --------------------------- 4) Pools for evaluation ------------------
+
+train_pool <- cosmix$models$catboost$make_pool(train_df[, x_cols], train_df$y)
+test_pool  <- cosmix$models$catboost$make_pool(test_df[, x_cols],  test_df$y)
+
+
+# --------------------------- 5) Select iterations: mean(CV) - sd(CV) --
+# Conservative rule: prefer the iteration count that maximises mean CV
+# accuracy penalised by its across-fold standard deviation, favouring
+# points that are both high and stable across folds. Operates on the
+# already-computed fold curves, so no CV rerun is needed.
+
+cv_mean  <- rowMeans(fit$cv$fold_metric)
+cv_sd    <- apply(fit$cv$fold_metric, 1, sd)
+cv_score <- cv_mean - cv_sd
+
+keep     <- fit$cv$iterations > 0
+best_pos <- which(keep)[which.max(cv_score[keep])]
+best_iterations <- max(fit$cv$iterations[best_pos], 1L)
+
+# Refit the final model on all training rows at the selected iteration count
+# (single fit; matches the parameters used inside train_v2).
+mod <- withr::with_seed(840, {
+  catboost::catboost.train(
+    train_pool,
+    params = list(
+      loss_function  = "MultiClass",
+      eval_metric    = "Accuracy",
+      iterations     = best_iterations,
+      use_best_model = FALSE,
+      random_seed    = 840,
+      verbose        = 0
+    )
+  )
+})
+
+
+# --------------------------- 6) Evaluate ------------------------------
+
+cosmix$models$catboost$accuracy(mod, train_pool, train_df$y)
+
+cosmix$models$catboost$confusion_matrix(mod, test_pool, test_df$y)
+cosmix$models$catboost$accuracy(mod, test_pool, test_df$y)
+
+cosmix$models$catboost$confusion_matrix(mod, test_pool, test_df$y, binarize = TRUE)
+cosmix$models$catboost$accuracy(mod, test_pool, test_df$y, binarize = TRUE)
+cosmix$models$catboost$cross_entropy(mod, test_pool, test_df$y)
+
+
+# --------------------------- 7) Seen vs unseen pesticides -------------
+# Split the test set into pesticides also present in training ("seen") and
+# pesticides never seen during training ("unseen"), then evaluate each.
+
+seen_pool   <- cosmix$models$catboost$make_pool(
+  test_df[cosmix$test_seen_idx_indirect,   x_cols], test_df$y[cosmix$test_seen_idx_indirect])
+unseen_pool <- cosmix$models$catboost$make_pool(
+  test_df[cosmix$test_unseen_idx_indirect, x_cols], test_df$y[cosmix$test_unseen_idx_indirect])
+
+# 3-class accuracy
+cosmix$models$catboost$accuracy(mod, seen_pool,   test_df$y[cosmix$test_seen_idx_indirect])
+cosmix$models$catboost$accuracy(mod, unseen_pool, test_df$y[cosmix$test_unseen_idx_indirect])
+
+# Binary (effect vs no-effect) accuracy
+cosmix$models$catboost$accuracy(mod, seen_pool,   test_df$y[cosmix$test_seen_idx_indirect],   binarize = TRUE)
+cosmix$models$catboost$accuracy(mod, unseen_pool, test_df$y[cosmix$test_unseen_idx_indirect], binarize = TRUE)
+
+# Binary cross-entropy
+cosmix$models$catboost$cross_entropy(mod, seen_pool,   test_df$y[cosmix$test_seen_idx_indirect])
+cosmix$models$catboost$cross_entropy(mod, unseen_pool, test_df$y[cosmix$test_unseen_idx_indirect])
+
+
+# --------------------------- 8) CV curve ------------------------------
+
+library(ggplot2)
+
+ggplot(
+  data.frame(
+    iterations = fit$cv$iterations,
+    mean       = cv_mean,
+    lower      = cv_score
+  ),
+  aes(iterations, mean)
+) +
+  geom_ribbon(aes(ymin = lower, ymax = mean), alpha = 0.15) +
+  geom_line(aes(y = mean)) +
+  geom_line(aes(y = lower), linetype = "dotted") +
+  geom_vline(xintercept = best_iterations, linetype = "dashed") +
+  labs(
+    title    = "CV accuracy vs boosting iterations",
+    subtitle = paste("Selected by max(mean - sd):", best_iterations, "iterations"),
+    y        = "CV accuracy (line = mean, dotted = mean - sd)"
+  )
+
+# Export model output
+catboost::catboost.save_model(mod, "exports/catboost_v2_indirect")
+
+
+# --------------------------- 9) Save fit + CV info --------------------
+# Bundle the final model with the full CV diagnostics and fold assignments.
+# Note: a catboost model holds an external pointer that RDS cannot persist,
+# but its serialized `raw` bytes are kept, so after readRDS() call
+# catboost::catboost.restore_handle(fit$model) before predicting.
+
+catboost_fit <- list(
+  model           = mod,
+  best_iterations = best_iterations,
+  selection       = "max(mean - sd)",
+  eval_metric     = fit$eval_metric,
+  cv = list(
+    iterations  = fit$cv$iterations,   # tree-count grid
+    fold_metric = fit$cv$fold_metric,  # [n_points x n_folds] per-fold accuracy
+    mean        = cv_mean,
+    sd          = cv_sd,
+    score       = cv_score             # mean - sd (selection criterion)
+  ),
+  foldid  = foldid,
+  n_folds = fit$n_folds
+)
+
+if (!dir.exists("exports")) dir.create("exports")
+saveRDS(catboost_fit, "exports/catboost_v2_indirect_fit.rds")
