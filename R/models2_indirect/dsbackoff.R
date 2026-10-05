@@ -1859,7 +1859,7 @@ results <- run_hierarchical_threshold_cv_final(
       cosmix$data_train_indirect
     ),
 
-  n_min_grid = 112, #100:200,
+  n_min_grid = 88,
 
   hierarchy_levels =
     HIERARCHY_LEVELS
@@ -1972,7 +1972,7 @@ probs_test <- predict(
   type = "response"
 )
 
-probs_test <- coalesce(probs_test, 0.32)
+probs_test <- coalesce(probs_test, mean(train_df$y))
 
 preds_test <- probs_test > 0.5
 
