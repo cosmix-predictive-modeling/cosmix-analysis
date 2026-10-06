@@ -9,6 +9,9 @@ data_raw   <- import()
 data_split <- split(data_raw)
 
 #' @export
+data_train_raw <- data_split$train
+
+#' @export
 data_train <- preprocess(data_split$train)
 
 #' @export

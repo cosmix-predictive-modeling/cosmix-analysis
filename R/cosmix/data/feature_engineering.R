@@ -1,7 +1,7 @@
 #' @export
 preprocess <- function(data) {
   box::use(
-    dplyr[mutate, select, case_when, coalesce],
+    dplyr[mutate, transmute, select, case_when, coalesce],
     stats[pnorm]
   )
 
@@ -12,15 +12,18 @@ preprocess <- function(data) {
       hu_log          = log(hu),
       paf_acute       = pnorm(log10(concentration_ug_L / 1e3), 
                               mean = mu_log10_mg_L_acute, 
-                              sd = sd_log10_acute)
+                              sd = sd_log10_acute
+                            ),
+      pesticide_koc = ifelse(pesticide == "malathion", 217, pesticide_koc),  # Temp fix!
+      pesticide_koc = ifelse(pesticide_koc == 0, NA, pesticide_koc)
     ) |>
-    select(
+    transmute(
       pesticide, 
       pesticide_tmoa, 
       pesticide_tmoa_group, 
       pesticide_type,
-      pesticide_henry,
-      pesticide_koc,
+      pesticide_log_henry = log(pesticide_henry),
+      pesticide_log_koc = log(pesticide_koc),
       pesticide_log_kow,
 
       endpoint,
@@ -30,8 +33,8 @@ preprocess <- function(data) {
 
       paf_acute,
 
-      dt50,
-      n_applications,
+      log_dt50 = log(dt50),
+      n_applications = as.factor(n_applications),
       hydrology,
       exposure_type,
       climate,
