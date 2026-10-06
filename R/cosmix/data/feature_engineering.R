@@ -26,6 +26,8 @@ preprocess <- function(data) {
       endpoint,
       endpoint_group,
 
+      effect_type,
+
       hu_log,
       paf_acute,
 
