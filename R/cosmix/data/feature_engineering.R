@@ -28,7 +28,6 @@ preprocess <- function(data) {
 
       effect_type,
 
-      hu_log,
       paf_acute,
 
       dt50,

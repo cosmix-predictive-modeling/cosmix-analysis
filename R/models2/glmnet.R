@@ -1,12 +1,10 @@
 fml <- effect_class ~ 
-  endpoint * pesticide_type * hu_log + 
-  endpoint * pesticide_tmoa_group * hu_log +
-  endpoint * pesticide_tmoa * hu_log + 
-  endpoint * pesticide * hu_log +
+  effect_type * endpoint * pesticide_type * paf_acute + 
+  effect_type * endpoint * pesticide_tmoa_group * paf_acute +
+  effect_type * endpoint * pesticide_tmoa * paf_acute + 
+  effect_type * endpoint * pesticide * paf_acute +
   . +
   . ^ 2
-
-
 
 X_train <- cosmix $ models $ glmnet $ create_model_matrix(fml, cosmix$data_train) |>  
   cosmix $ models $ glmnet $ impute_na_columns ()
@@ -18,6 +16,7 @@ y_train <- cosmix $ data_train $ effect_class
 foldid <- cosmix $ make_pesticide_folds(cosmix $ data_train)
 
 mod <- cosmix $ models $ glmnet $ train(X = X_train, y = y_train, foldid = foldid)
+
 plot(mod)
 
 cosmix $ models $ glmnet $ accuracy (model = mod, newx = X_train, newy = y_train)
@@ -39,11 +38,21 @@ cosmix $ models $ glmnet $ confusion_matrix(model = mod, newx = X_test, newy = y
 
 # Pesticides seen during training
 cosmix$models$glmnet$accuracy(model = mod, newx = X_test, newy = y_test, subset = cosmix$test_seen_idx, binarize = TRUE)
-cosmix$models$glmnet$confusion_matrix(model = mod, newx = X_test, newy = y_test, subset = cosmix$test_seen_idx)
+cosmix$models$glmnet$confusion_matrix(model = mod, newx = X_test, newy = y_test, subset = cosmix$test_seen_idx, binarize = TRUE)
 
 # Pesticides not seen during training
 cosmix$models$glmnet$accuracy(model = mod, newx = X_test, newy = y_test, subset = cosmix$test_unseen_idx, binarize = TRUE)
-cosmix$models$glmnet$confusion_matrix(model = mod, newx = X_test, newy = y_test, subset = cosmix$test_unseen_idx)
+cosmix$models$glmnet$confusion_matrix(model = mod, newx = X_test, newy = y_test, subset = cosmix$test_unseen_idx, binarize = TRUE)
+
+# Direct effects
+cosmix$models$glmnet$accuracy(model = mod, newx = X_test, newy = y_test, subset = cosmix$data_test$effect_type == "direct", binarize = TRUE)
+cosmix$models$glmnet$confusion_matrix(model = mod, newx = X_test, newy = y_test, subset = cosmix$data_test$effect_type == "direct", binarize = TRUE)
+
+# Indirect effects
+cosmix$models$glmnet$accuracy(model = mod, newx = X_test, newy = y_test, subset = cosmix$data_test$effect_type == "indirect", binarize = TRUE)
+cosmix$models$glmnet$confusion_matrix(model = mod, newx = X_test, newy = y_test, subset = cosmix$data_test$effect_type == "indirect", binarize = TRUE)
+
+
 
 
 
@@ -95,19 +104,18 @@ View(coefs_1se)
 # )
 
 # # ── Drop predictor importance ─────────────────────────────────────────────────
-predictor_importance <- readRDS("exports/glmnet_predictor_importance.rds")
 
 View(predictor_importance)
 
-# predictor_importance <- cosmix $ models $ glmnet $ drop_predictor_importance(
-#   formula = fml,
-#   data_train = cosmix $ data_train,
-#   data_test = cosmix $ data_test,
-#   y_train = y_train,
-#   y_test = y_test,
-#   baseline_train = cosmix $ models $ glmnet $ accuracy (model = mod, newx = X_train, newy = y_train),
-#   baseline_test = cosmix $ models $ glmnet $ accuracy (model = mod, newx = X_test, newy = y_test),
-#   alpha = 1,
-#   foldid = foldid
-# )
+predictor_importance <- cosmix $ models $ glmnet $ drop_predictor_importance(
+  formula = fml,
+  data_train = cosmix $ data_train,
+  data_test = cosmix $ data_test,
+  y_train = y_train,
+  y_test = y_test,
+  baseline_train = cosmix $ models $ glmnet $ accuracy (model = mod, newx = X_train, newy = y_train),
+  baseline_test = cosmix $ models $ glmnet $ accuracy (model = mod, newx = X_test, newy = y_test),
+  alpha = 1,
+  foldid = foldid
+)
 # saveRDS(predictor_importance, "exports/glmnet_predictor_importance.rds")
