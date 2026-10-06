@@ -1,19 +1,18 @@
 #' @export
 preprocess <- function(data) {
-  box::use(dplyr[mutate, select, case_when, coalesce])
+  box::use(
+    dplyr[mutate, select, case_when, coalesce],
+    stats[pnorm]
+  )
 
   data |>
     mutate(
-      hc50_ssdbuilder = case_when(
-        pesticide_type == "herbicide" ~ pmin(hc50_chronic_ec50, hc50_chronic_ec10_noec, na.rm = TRUE),
-        TRUE ~ coalesce(hc50_acute, hc50_chronic)
-        ),
-      hc50_ssdbuilder = ifelse(is.infinite(hc50_ssdbuilder), NA, hc50_ssdbuilder),
-      
-      hc50   = coalesce(hc50_ssdbuilder, hc50_perpest),
-      
-      hu     = concentration_ug_L / hc50,
-      hu_log = log(hu)
+      hc50            = coalesce(hc50_acute, hc50_chronic, hc50_perpest),
+      hu              = concentration_ug_L / hc50,
+      hu_log          = log(hu),
+      paf_acute       = pnorm(log10(concentration_ug_L / 1e3), 
+                              mean = mu_log10_mg_L_acute, 
+                              sd = sd_log10_acute)
     ) |>
     select(
       pesticide, 
@@ -28,6 +27,7 @@ preprocess <- function(data) {
       endpoint_group,
 
       hu_log,
+      paf_acute,
 
       dt50,
       n_applications,
