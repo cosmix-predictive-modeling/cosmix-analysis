@@ -28,6 +28,7 @@ library(tibble)
 HIERARCHY_LEVELS <- tribble(
   ~endpoint_level,  ~pesticide_level,       ~min_n_override,
   "endpoint",       "pesticide",             NA,
+  "endpoint",       "pesticide",             NA,
   "endpoint_group", "pesticide",             NA,
   "endpoint",       "pesticide_tmoa",        NA,
   "endpoint_group", "pesticide_tmoa",        NA,
