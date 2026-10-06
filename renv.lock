@@ -1591,7 +1591,7 @@
     },
     "cosmix.data": {
       "Package": "cosmix.data",
-      "Version": "0.4.0",
+      "Version": "0.5.0.9000",
       "Source": "GitHub",
       "Title": "Datasets for the COSMIX analysis",
       "Authors@R": "person(\"Valerio\", \"Gherardi\", email = \"vgherard840@gmail.com\",  role = c(\"aut\", \"cre\"), comment = c(ORCID = \"0000-0002-8215-3013\"))",
@@ -1613,8 +1613,8 @@
       "RemoteHost": "api.github.com",
       "RemoteRepo": "cosmix-data",
       "RemoteUsername": "cosmix-predictive-modeling",
-      "RemoteRef": "v0.4.0",
-      "RemoteSha": "34bc5f761d926a0250853a43ad409983338ceaa8",
+      "RemoteRef": "v0.5.1",
+      "RemoteSha": "2f95e223e97f22d6d4c59192c13aedccad2a6446",
       "NeedsCompilation": "no",
       "Author": "Valerio Gherardi [aut, cre] (ORCID: <https://orcid.org/0000-0002-8215-3013>)",
       "Maintainer": "Valerio Gherardi <vgherard840@gmail.com>"
