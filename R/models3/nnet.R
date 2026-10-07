@@ -487,10 +487,17 @@ test_ds_seen   <- cosmix_ds(prep_inputs(
   cosmix$data_test[cosmix$test_seen_idx, ],   levels_list, pest_levels, num_means, sediment_mean))
 test_ds_unseen <- cosmix_ds(prep_inputs(
   cosmix$data_test[cosmix$test_unseen_idx, ], levels_list, pest_levels, num_means, sediment_mean))
+test_ds_direct <- cosmix_ds(prep_inputs(
+  cosmix$data_test[cosmix$data_test$effect_type == "direct", ],   levels_list, pest_levels, num_means, sediment_mean))
+test_ds_indirect <- cosmix_ds(prep_inputs(
+  cosmix$data_test[cosmix$data_test$effect_type == "indirect", ],   levels_list, pest_levels, num_means, sediment_mean))
+
+
 
 cat("Test  acc (seen):   ", round(accuracy_dl(net, dataloader(test_ds_seen,   batch_size = 512L), binarize = TRUE), 4), "\n")
 cat("Test  acc (unseen): ", round(accuracy_dl(net, dataloader(test_ds_unseen, batch_size = 512L), binarize = TRUE), 4), "\n")
-
+cat("Test  acc (direct): ", round(accuracy_dl(net, dataloader(test_ds_direct, batch_size = 512L), binarize = TRUE), 4), "\n")
+cat("Test  acc (indirect): ", round(accuracy_dl(net, dataloader(test_ds_indirect, batch_size = 512L), binarize = TRUE), 4), "\n")
 m <- metrics_dl(net, test_dl, binarize = TRUE)
 m
 
