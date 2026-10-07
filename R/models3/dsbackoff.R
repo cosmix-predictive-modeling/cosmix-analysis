@@ -1923,7 +1923,7 @@ results <- run_hierarchical_threshold_cv_final(
       cosmix$data_train
     ),
 
-  # n_min_grid = , 
+  n_min_grid = 90, 
 
   hierarchy_levels =
     HIERARCHY_LEVELS
@@ -1933,6 +1933,9 @@ results <- run_hierarchical_threshold_cv_final(
 # =============================================================================
 # RESULTS
 # =============================================================================
+
+# saveRDS(results, "exports/dsbackoff_20261006.rds")
+results <- readRDS("exports/dsbackoff_20261006.rds")
 
 results$hierarchy_levels
 
@@ -2053,6 +2056,8 @@ mean(preds_train == y_train)
 
 # Accuracy test
 mean(preds_test == y_test)
+mean((preds_test == y_test)[cosmix$data_test$effect_type == "direct"])
+mean((preds_test == y_test)[cosmix$data_test$effect_type == "indirect"])
 
 # Accuracy seen
 mean( (preds_test == y_test)[cosmix$test_seen_idx] )
