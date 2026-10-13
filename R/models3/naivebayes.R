@@ -31,4 +31,12 @@ cosmix$models$naivebayes$accuracy(model = mod, newdata = cosmix $ data_test, new
 # Pesticides not seen during training
 cosmix$models$naivebayes$accuracy(model = mod, newdata = cosmix $ data_test, newy = cosmix $ data_test $ effect_class, subset = cosmix$test_unseen_idx, binarize = TRUE)
 
+# Direct effects
+cosmix$models$naivebayes$accuracy(model = mod, newdata = cosmix $ data_test, newy = cosmix $ data_test $ effect_class, subset = cosmix$data_test$effect_type == "direct", binarize = TRUE)
+
+# Indirect effects
+cosmix$models$naivebayes$accuracy(model = mod, newdata = cosmix $ data_test, newy = cosmix $ data_test $ effect_class, subset = cosmix$data_test$effect_type == "indirect", binarize = TRUE)
+
+
+
 cosmix $ models $ naivebayes $ variable_importance(mod)

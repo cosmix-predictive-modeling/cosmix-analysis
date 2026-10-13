@@ -43,7 +43,8 @@ fit <- cosmix$models$catboost$train_v2(
   verbose     = TRUE
 )
 
-
+fit <- readRDS("exports/catboost_fit_20261007.rds")
+mod <- catboost::catboost.load_model("exports/catboost_20261007")
 # --------------------------- 4) Pools for evaluation ------------------
 
 train_pool <- cosmix$models$catboost$make_pool(train_df[, x_cols], train_df$y)
@@ -109,6 +110,20 @@ cosmix$models$catboost$accuracy(mod, unseen_pool, test_df$y[cosmix$test_unseen_i
 # Binary (effect vs no-effect) accuracy
 cosmix$models$catboost$accuracy(mod, seen_pool,   test_df$y[cosmix$test_seen_idx],   binarize = TRUE)
 cosmix$models$catboost$accuracy(mod, unseen_pool, test_df$y[cosmix$test_unseen_idx], binarize = TRUE)
+
+# Binary cross-entropy
+cosmix$models$catboost$cross_entropy(mod, seen_pool,   test_df$y[cosmix$test_seen_idx])
+cosmix$models$catboost$cross_entropy(mod, unseen_pool, test_df$y[cosmix$test_unseen_idx])
+
+# --------------------------- 7a) Direct vs Indirect effects -------------
+
+idx <- test_df$effect_type == "direct"
+direct_pool   <- cosmix$models$catboost$make_pool(test_df[idx,   x_cols], test_df$y[idx])
+indirect_pool <- cosmix$models$catboost$make_pool(test_df[!idx, x_cols], test_df$y[!idx])
+
+# Binary accuracy
+cosmix$models$catboost$accuracy(mod, direct_pool,   test_df$y[idx],   binarize = TRUE)
+cosmix$models$catboost$accuracy(mod, indirect_pool,   test_df$y[!idx],   binarize = TRUE)
 
 # Binary cross-entropy
 cosmix$models$catboost$cross_entropy(mod, seen_pool,   test_df$y[cosmix$test_seen_idx])

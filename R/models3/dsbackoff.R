@@ -2044,7 +2044,7 @@ probs_test <- predict(
   type = "response"
 )
 
-probs_test <- coalesce(probs_test, 0.32)
+probs_test <- coalesce(probs_test, mean(train_df$y))
 
 preds_test <- probs_test > 0.5
 
@@ -2068,4 +2068,9 @@ mean( (preds_test == y_test)[cosmix$test_unseen_idx] )
 # Cross-entropy
 mean(-y_test * log(probs_test) - (1 - y_test) * log(1 - probs_test))
 
+# Precision
+mean((preds_test == y_test)[preds_test])
+
+# Recall
+mean((preds_test == y_test)[y_test])
 
