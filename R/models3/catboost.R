@@ -264,3 +264,87 @@ ggplot(shap_long, aes(shap, feature, color = value_num)) +
     x        = "SHAP contribution", y = NULL, color = "Value"
   ) +
   theme_minimal()
+
+
+# --------------------------- 11) Null-importance floor ------------------
+# How large would each feature's importance be by chance? Retrain the same
+# model on permuted labels (B times), then derive PredictionValuesChange and
+# mean |SHAP| from each null model. The 95th percentile of the null
+# distribution per feature is the "noise floor": features whose observed
+# importance exceeds it carry signal beyond chance.
+# Note: permuting the *test* labels would leave SHAP and PVC unchanged (they
+# depend only on model + feature values), hence the permuted training labels.
+
+n_perm <- 25
+
+null_imp <- vector("list", n_perm)
+for (b in seq_len(n_perm)) {
+  y_perm <- sample(train_df$y)
+  pool_b <- cosmix$models$catboost$make_pool(train_df[, x_cols], y_perm)
+  mod_b <- withr::with_seed(840 + b, {
+    catboost::catboost.train(
+      pool_b,
+      params = list(
+        loss_function  = "MultiClass",
+        eval_metric    = "Accuracy",
+        iterations     = best_iterations,
+        use_best_model = FALSE,
+        random_seed    = 840 + b,
+        verbose        = 0
+      )
+    )
+  })
+  shap_b <- catboost::catboost.get_feature_importance(mod_b, type = "ShapValues", pool = test_pool)
+  shap_b <- shap_b[, , -dim(shap_b)[3], drop = FALSE]
+  null_imp[[b]] <- data.frame(
+    feature = x_cols,
+    pvc  = catboost::catboost.get_feature_importance(mod_b, type = "PredictionValuesChange"),
+    shap = colMeans(apply(abs(shap_b), c(2, 3), mean))
+  )
+}
+null_df <- do.call(rbind, null_imp)
+
+# 95th-percentile null floors, rescaled to % of the observed max so they
+# sit on the same axis as the section-10 plot
+floor_pvc  <- tapply(null_df$pvc,  null_df$feature, quantile, probs = 0.95)
+floor_shap <- tapply(null_df$shap, null_df$feature, quantile, probs = 0.95)
+
+imp_null <- merge(
+  data.frame(
+    feature = x_cols,
+    pvc  = 100 * imp_df$pvc  / max(imp_df$pvc),
+    shap = 100 * imp_df$shap / max(imp_df$shap)
+  ),
+  data.frame(
+    feature    = names(floor_pvc),
+    pvc_floor  = 100 * unname(floor_pvc)  / max(imp_df$pvc),
+    shap_floor = 100 * unname(floor_shap) / max(imp_df$shap)
+  ),
+  by = "feature"
+)
+imp_null <- imp_null[order(-imp_null$shap), ]
+print(imp_null, row.names = FALSE)
+
+lev <- imp_null$feature[order(-imp_null$shap)]
+plot_null <- data.frame(
+  feature = factor(rep(imp_null$feature, 2), levels = rev(lev)),
+  measure = rep(c("mean |SHAP|", "PredictionValuesChange"), each = nrow(imp_null) * 2),
+  kind    = rep(rep(c("observed", "null floor (95%)"), each = nrow(imp_null)), 2),
+  importance = c(imp_null$shap, imp_null$shap_floor, imp_null$pvc, imp_null$pvc_floor)
+)
+lines_null <- data.frame(
+  feature = factor(rep(imp_null$feature, 2), levels = rev(lev)),
+  measure = rep(c("mean |SHAP|", "PredictionValuesChange"), each = nrow(imp_null)),
+  x1 = c(imp_null$shap_floor, imp_null$pvc_floor),
+  x2 = c(imp_null$shap, imp_null$pvc)
+)
+
+ggplot(plot_null, aes(importance, feature)) +
+  geom_segment(data = lines_null, aes(x = x1, xend = x2, yend = feature), alpha = .2) +
+  geom_point(aes(color = kind, shape = kind), size = 2) +
+  facet_wrap(~ measure, scales = "free_x") +
+  labs(
+    title = "Observed importance vs null-importance floor (permuted labels)",
+    x     = "Importance (% of observed max)", color = NULL, shape = NULL
+  ) +
+  theme_minimal()
