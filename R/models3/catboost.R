@@ -125,8 +125,8 @@ cosmix$models$catboost$accuracy(mod, direct_pool,   test_df$y[idx],   binarize =
 cosmix$models$catboost$accuracy(mod, indirect_pool,   test_df$y[!idx],   binarize = TRUE)
 
 # Binary cross-entropy
-cosmix$models$catboost$cross_entropy(mod, seen_pool,   test_df$y[cosmix$test_seen_idx])
-cosmix$models$catboost$cross_entropy(mod, unseen_pool, test_df$y[cosmix$test_unseen_idx])
+cosmix$models$catboost$cross_entropy(mod, direct_pool,   test_df$y[idx])
+cosmix$models$catboost$cross_entropy(mod, indirect_pool,   test_df$y[!idx])
 
 
 # --------------------------- 8) CV curve ------------------------------

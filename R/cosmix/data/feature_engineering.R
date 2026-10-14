@@ -1,7 +1,6 @@
-#' @export
-preprocess <- function(data) {
+transform_features <- function(data) {
   box::use(
-    dplyr[mutate, transmute, select, case_when, coalesce],
+    dplyr[mutate, transmute, coalesce],
     stats[pnorm]
   )
 
@@ -41,8 +40,45 @@ preprocess <- function(data) {
       sediment,
 
       effect_class
-    ) |>
-    mutate(
-      across(where(is.numeric), \(x) (x - min(x, na.rm = TRUE)) / (max(x, na.rm = TRUE) - min(x, na.rm = TRUE)))
     )
+}
+
+
+#' Compute min-max scaling parameters from (raw) reference data.
+#'
+#' Should be called on the training split only, so that test data never
+#' influences the transformation.
+#'
+#' @param data Raw data (same format as passed to [preprocess()]).
+#'
+#' @return A named list; one `c(min = , max = )` vector per numeric feature.
+#'
+#' @export
+compute_scale_params <- function(data) {
+  features <- transform_features(data)
+  num_cols <- names(features)[vapply(features, is.numeric, logical(1))]
+  lapply(
+    stats::setNames(num_cols, num_cols),
+    \(col) c(
+      min = min(features[[col]], na.rm = TRUE),
+      max = max(features[[col]], na.rm = TRUE)
+    )
+  )
+}
+
+
+#' Feature engineering followed by min-max scaling.
+#'
+#' @param data Raw data.
+#' @param scale_params Output of [compute_scale_params()] computed on the
+#'   training split. Test data scaled this way may fall outside [0, 1].
+#'
+#' @export
+preprocess <- function(data, scale_params) {
+  features <- transform_features(data)
+  for (col in names(scale_params)) {
+    p <- scale_params[[col]]
+    features[[col]] <- (features[[col]] - p[["min"]]) / (p[["max"]] - p[["min"]])
+  }
+  features
 }
