@@ -1,5 +1,3 @@
-box::use(R/cosmix)
-
 y_col  <- "effect_class"
 x_cols <- setdiff(colnames(cosmix$data_train), y_col)
 
@@ -78,6 +76,7 @@ mod <- withr::with_seed(840, {
       random_seed    = 840,
       verbose        = 0
     )
+
   )
 })
 
@@ -180,3 +179,88 @@ catboost_fit <- list(
 
 if (!dir.exists("exports")) dir.create("exports")
 saveRDS(catboost_fit, "exports/catboost_fit_20261007.rds")
+
+
+# --------------------------- 10) Feature importance --------------------
+# Three measures on the final model:
+#   - PredictionValuesChange: fast, built-in split-based importance
+#   - LossFunctionChange:     loss-based, computed on the test pool
+#   - SHAP:                   mean(|SHAP|) across test observations
+# Note: mod already has a live handle here; if starting from the RDS use
+# catboost::catboost.restore_handle(fit$model).
+
+imp_pvc <- catboost::catboost.get_feature_importance(mod, type = "PredictionValuesChange")
+imp_lfc <- catboost::catboost.get_feature_importance(mod, type = "LossFunctionChange", pool = test_pool)
+
+shap <- catboost::catboost.get_feature_importance(mod, type = "ShapValues", pool = test_pool)
+# MultiClass SHAP: [n_obs x n_classes x (n_features + 1)]; last feature slice is the bias
+shap <- shap[, , -dim(shap)[3], drop = FALSE]
+# mean |SHAP| per class (n_classes x n_features), then averaged over classes
+imp_shap_by_class <- apply(abs(shap), c(2, 3), mean)
+imp_shap <- colMeans(imp_shap_by_class)
+
+imp_df <- data.frame(
+  feature = x_cols,
+  pvc  = imp_pvc,
+  lfc  = imp_lfc,
+  shap = imp_shap
+)
+
+print(imp_df[order(-imp_df$pvc), ], row.names = FALSE)
+
+# Rescale each measure to % of its max so the three can be compared
+imp_long <- imp_df |>
+  transform(
+    pvc  = 100 * pvc  / max(pvc),
+    lfc  = 100 * lfc  / max(abs(lfc)),
+    shap = 100 * shap / max(shap)
+  ) |>
+  transform(feature = reorder(feature, pvc)) |>
+  reshape(
+    direction = "long",
+    varying   = c("pvc", "lfc", "shap"),
+    v.names   = "importance",
+    timevar   = "measure",
+    times     = c("PredictionValuesChange", "LossFunctionChange", "mean |SHAP|")
+  )
+
+ggplot(imp_long, aes(importance, feature)) +
+  geom_point(aes(color = measure)) +
+  labs(
+    title = "CatBoost feature importance (rescaled to % of max)",
+    x     = NULL, y = NULL, color = NULL
+  ) +
+  theme_minimal()
+
+# Top SHAP beeswarm: per-observation SHAP of the 10 most important features
+top_features <- imp_df$feature[order(-imp_df$shap)][1:min(10, length(x_cols))]
+shap_long <- do.call(
+  rbind,
+  lapply(top_features, function(f) {
+    j <- match(f, x_cols)
+    y_levels <- levels(train_df$y)
+    out <- data.frame(
+      feature = f,
+      value   = test_df[[f]],
+      class   = rep(y_levels, each = nrow(test_df))
+    )
+    out$value_num <- if (is.numeric(test_df[[f]])) as.numeric(test_df[[f]]) else NA_real_
+    for (k in seq_along(y_levels)) {
+      out$shap[out$class == y_levels[k]] <- shap[, k, j]
+    }
+    out
+  })
+  )
+shap_long$feature <- factor(shap_long$feature, levels = rev(top_features))
+
+ggplot(shap_long, aes(shap, feature, color = value_num)) +
+  geom_jitter(size = 0.4, alpha = 0.5) +
+  scale_color_viridis_c(na.value = "grey70", name = "Value (numeric)") +
+  geom_vline(xintercept = 0, linetype = "dashed") +
+  facet_wrap(~ class) +
+  labs(
+    title    = "Per-observation SHAP values by class, top 10 features",
+    subtitle = "Colour: numeric feature value (grey = categorical)",
+    x        = "SHAP contribution", y = NULL, color = "Value"
+  ) +
+  theme_minimal()

@@ -7,7 +7,10 @@
       "*.R": "allow"
     },
     "bash": {
-      "mkdir *": "allow"
+      "mkdir *": "allow",
+      "awk *": "allow",
+      "mv *": "allow",
+      "sed *": "allow"
     }
   }
 }
