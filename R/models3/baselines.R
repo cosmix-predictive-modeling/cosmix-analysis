@@ -25,5 +25,5 @@ mean((y != "0"))
 
 sum(y != "0")
 
-p0 <- mean(y == "0")
+p0 <- mean(cosmix$data_train$effect_class == "0")
 mean(- log(p0) * (y == "0") - log(1-p0) * (y != "0"))
