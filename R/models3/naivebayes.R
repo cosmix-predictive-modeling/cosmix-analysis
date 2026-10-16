@@ -40,3 +40,19 @@ cosmix$models$naivebayes$accuracy(model = mod, newdata = cosmix $ data_test, new
 
 
 cosmix $ models $ naivebayes $ variable_importance(mod)
+
+
+# ── Where do "slight effect" cases go? ───────────────────────────────────────
+# For the training cases labelled 1 (slight effect), predict with the final
+# model and tabulate how often the predicted class is 0 (no effect) or
+# 2 (direct effect).
+
+slight_idx <- which(cosmix $ data_train $ effect_class == "1")
+pred_label <- cosmix $ models $ naivebayes $ predict_nb(mod, cosmix $ data_train[slight_idx, ])
+
+table(true = cosmix $ data_train $ effect_class[slight_idx], predicted = pred_label)
+
+# Exclude self-predictions (class 1) to see the split between 0 and 2
+mis <- pred_label != "1"
+table(pred_label[mis])
+prop.table(table(pred_label[mis]))

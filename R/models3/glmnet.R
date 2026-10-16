@@ -119,3 +119,22 @@ predictor_importance <- cosmix $ models $ glmnet $ drop_predictor_importance(
   foldid = foldid
 )
 # saveRDS(predictor_importance, "exports/glmnet_predictor_importance.rds")
+
+
+# ── Where do "slight effect" cases go? ───────────────────────────────────────
+# For the training cases labelled 1 (slight effect), predict with the final
+# model and tabulate how often the predicted class is 0 (no effect) or
+# 2 (direct effect).
+
+slight_idx <- which(y_train == "1")
+X_slight <- X_train[slight_idx, , drop = FALSE]
+
+pred_label <- predict(mod, newx = X_slight, s = "lambda.1se", type = "class")
+pred_label <- as.vector(pred_label)
+
+table(true = y_train[slight_idx], predicted = pred_label)
+
+# Exclude self-predictions (class 1) to see the split between 0 and 2
+mis <- pred_label != "1"
+table(pred_label[mis])
+prop.table(table(pred_label[mis]))

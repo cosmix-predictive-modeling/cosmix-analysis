@@ -348,3 +348,27 @@ ggplot(plot_null, aes(importance, feature)) +
     x     = "Importance (% of observed max)", color = NULL, shape = NULL
   ) +
   theme_minimal()
+
+
+# --------------------------- 12) Where do "slight effect" cases go? ----
+# For the training cases labelled 1 (slight effect), predict with the final
+# model and tabulate how often the predicted class is 0 (no effect) or
+# 2 (direct effect).
+
+slight_idx <- which(train_df$y == "1")
+slight_pool <- cosmix$models$catboost$make_pool(
+  train_df[slight_idx, x_cols], train_df$y[slight_idx])
+
+pred_class <- catboost::catboost.predict(
+  mod, slight_pool, prediction_type = "Class")
+
+y_levels <- levels(train_df$y)
+pred_label <- y_levels[as.integer(pred_class) + 1L]
+
+tab_slight <- table(true = train_df$y[slight_idx], predicted = pred_label)
+print(tab_slight)
+
+# Exclude self-predictions (class 1) to see the split between 0 and 2
+misclassified <- pred_label != "1"
+print(table(pred_label[misclassified]))
+prop.table(table(pred_label[misclassified]))
