@@ -7,5 +7,6 @@ box::use(
   ./knn,
   ./knn_gower,
   ./catboost,
+  ./rf,
   ./binary
 )
