@@ -1,6 +1,14 @@
 box::use(stats[predict])
+box::use(../binary[binarize_truth, prob_class2, binarize_probs,
+                   binary_confusion_matrix])
 
-binarize <- function(x) ifelse(x == "0", "0", "1")
+#' Class-probability matrix [N x classes] with class-label column names.
+predict_proba <- function(model, newdata, class_levels, allow_new_levels) {
+  probs <- as.matrix(predict(model, newdata = newdata,
+                             type = "probs", allow.new.levels = allow_new_levels))
+  colnames(probs) <- class_levels
+  probs
+}
 
 #' Classification accuracy of a glmmTMB model.
 #'
@@ -9,8 +17,8 @@ binarize <- function(x) ifelse(x == "0", "0", "1")
 #' @param newy Factor or character vector of true class labels.
 #' @param allow_new_levels Logical; passed to [predict()] to handle
 #'   unseen `reference_id` levels (defaults to the population mean).
-#' @param binarize If TRUE, collapse all non-"0" classes to "1" before
-#'   evaluating (binary effect vs. no-effect).
+#' @param binarize If TRUE, evaluate the binary problem: truth is class "2"
+#'   vs. classes "0"/"1"; prediction is "1" iff P(class 2) > 0.5.
 #' @param subset Integer index vector to restrict evaluation to a subset of
 #'   rows (e.g. \code{cosmix$test_seen_idx}). NULL uses all rows.
 #'
@@ -26,15 +34,13 @@ accuracy <- function(model, newdata, newy, allow_new_levels = TRUE,
     newy    <- newy[subset]
   }
 
-  probs       <- predict(model, newdata = newdata,
-                         type = "probs", allow.new.levels = allow_new_levels)
-  pred_labels <- class_levels[max.col(probs)]
+  probs <- predict_proba(model, newdata, class_levels, allow_new_levels)
 
   if (binarize) {
-    pred_labels <- binarize(pred_labels)
-    newy        <- binarize(newy)
+    return(mean(binarize_probs(prob_class2(probs)) == binarize_truth(newy)))
   }
 
+  pred_labels <- class_levels[max.col(probs)]
   mean(pred_labels == newy)
 }
 
@@ -43,8 +49,8 @@ accuracy <- function(model, newdata, newy, allow_new_levels = TRUE,
 #' @param model A `glmmTMB` object returned by [train()].
 #' @param newdata A data frame of new observations.
 #' @param newy Factor or character vector of true class labels.
-#' @param binarize If TRUE, collapse all non-"0" classes to "1" before
-#'   evaluating (binary effect vs. no-effect).
+#' @param binarize If TRUE, evaluate the binary problem: truth is class "2"
+#'   vs. classes "0"/"1"; prediction is "1" iff P(class 2) > 0.5.
 #' @param subset Integer index vector to restrict evaluation to a subset of
 #'   rows (e.g. \code{cosmix$test_seen_idx}). NULL uses all rows.
 #'
@@ -62,15 +68,12 @@ confusion_matrix <- function(model, newdata, newy, allow_new_levels = TRUE,
     newy    <- newy[subset]
   }
 
-  probs       <- predict(model, newdata = newdata,
-                         type = "probs", allow.new.levels = allow_new_levels)
-  pred_labels <- class_levels[max.col(probs)]
+  probs <- predict_proba(model, newdata, class_levels, allow_new_levels)
 
   if (binarize) {
-    pred_labels <- binarize(pred_labels)
-    newy        <- binarize(newy)
-    confusionMatrix(factor(pred_labels), factor(newy), positive = "1")
-  } else {
-    confusionMatrix(as.factor(pred_labels), as.factor(newy))
+    return(binary_confusion_matrix(newy, prob_class2(probs)))
   }
+
+  pred_labels <- class_levels[max.col(probs)]
+  confusionMatrix(as.factor(pred_labels), as.factor(newy))
 }

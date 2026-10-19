@@ -8,4 +8,4 @@ box::use(./train[train])
 box::use(./train_v2[train_v2])
 
 #' @export
-box::use(./test[predict_catboost, accuracy, confusion_matrix, cross_entropy])
+box::use(./test[predict_catboost, predict_proba_catboost, accuracy, confusion_matrix, cross_entropy])

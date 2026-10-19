@@ -259,7 +259,7 @@ run_hierarchical_threshold_cv <- function(
       )
     }
 
-    data$truth <- as.integer(y != "0")
+    data$truth <- as.integer(y == "2")
 
     data
   }
@@ -1498,7 +1498,7 @@ run_hierarchical_threshold_cv_final <- function(
 
 
   truth <- as.integer(
-    truth != "0"
+    truth == "2"
   )
 
 
@@ -1923,7 +1923,7 @@ results <- run_hierarchical_threshold_cv_final(
       cosmix$data_train
     ),
 
-  n_min_grid = 90, 
+  n_min_grid = c(1, seq(from = 10, to = 200, by = 10)), 
 
   hierarchy_levels =
     HIERARCHY_LEVELS
@@ -1934,8 +1934,8 @@ results <- run_hierarchical_threshold_cv_final(
 # RESULTS
 # =============================================================================
 
-# saveRDS(results, "exports/dsbackoff_20261006.rds")
-results <- readRDS("exports/dsbackoff_20261006.rds")
+#saveRDS(results, "exports/dsbackoff_20261016.rds")
+results <- readRDS("exports/dsbackoff_20261016.rds")
 
 results$hierarchy_levels
 
@@ -1997,7 +1997,7 @@ train_df <- cosmix$data_train |>
   ) |>
   transmute(
     x = paf_acute - threshold,
-    y = effect_class != "0"
+    y = effect_class == "2"
   )
 
 
@@ -2012,7 +2012,7 @@ test_df <- cosmix$data_test |>
   ) |>
   transmute(
     x = paf_acute - threshold,
-    y = effect_class != "0"
+    y = effect_class == "2"
   )
 
 
@@ -2066,7 +2066,7 @@ mean( (preds_test == y_test)[cosmix$test_seen_idx] )
 mean( (preds_test == y_test)[cosmix$test_unseen_idx] )
 
 # Cross-entropy
-mean(-y_test * log(probs_test) - (1 - y_test) * log(1 - probs_test))
+mean(-y_test * log(probs_test) - (1 - y_test) * log(1 - probs_test)) / log(2)
 
 # Precision
 mean((preds_test == y_test)[preds_test])
@@ -2074,3 +2074,4 @@ mean((preds_test == y_test)[preds_test])
 # Recall
 mean((preds_test == y_test)[y_test])
 
+sum(preds_test)

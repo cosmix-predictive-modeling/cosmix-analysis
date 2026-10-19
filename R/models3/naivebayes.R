@@ -22,7 +22,7 @@ cosmix $ models $ naivebayes $ accuracy(model = mod, newdata = cosmix $ data_tes
 cosmix $ models $ naivebayes $ confusion_matrix(model = mod, newdata = cosmix $ data_test, newy = cosmix $ data_test $ effect_class)
 
 cosmix $ models $ naivebayes $ confusion_matrix(model = mod, newdata = cosmix $ data_test, newy = cosmix $ data_test $ effect_class, binarize = TRUE)
-cosmix $ models $ naivebayes $ cross_entropy(model = mod, newdata = cosmix $ data_test, newy = cosmix $ data_test $ effect_class)
+cosmix $ models $ naivebayes $ cross_entropy(model = mod, newdata = cosmix $ data_test, newy = cosmix $ data_test $ effect_class) / log(2)
 
 
 # Pesticides seen during training

@@ -90,7 +90,7 @@ cosmix$models$catboost$accuracy(mod, test_pool, test_df$y)
 
 cosmix$models$catboost$confusion_matrix(mod, test_pool, test_df$y, binarize = TRUE)
 cosmix$models$catboost$accuracy(mod, test_pool, test_df$y, binarize = TRUE)
-cosmix$models$catboost$cross_entropy(mod, test_pool, test_df$y)
+cosmix$models$catboost$cross_entropy(mod, test_pool, test_df$y) / log(2)
 
 
 # --------------------------- 7) Seen vs unseen pesticides -------------

@@ -68,9 +68,9 @@ cosmix$models$knn_gower$accuracy(mod, data_test, data_test$effect_class,
 
 # Test accuracy restricted to seen / unseen pesticides
 cosmix$models$knn_gower$accuracy(mod, data_test, data_test$effect_class,
-                                  subset = cosmix$test_seen_idx)
+                                  subset = cosmix$test_seen_idx, binarize = T)
 cosmix$models$knn_gower$accuracy(mod, data_test, data_test$effect_class,
-                                  subset = cosmix$test_unseen_idx)
+                                  subset = cosmix$test_unseen_idx, binarize = T)
 
 # Full confusion matrices
 cosmix$models$knn_gower$confusion_matrix(mod, data_test, data_test$effect_class)
@@ -84,7 +84,7 @@ plot(mod$cv_acc_per_k, type = "b", pch = 19,
 abline(v = mod$k, col = "steelblue", lty = 2)
 
 
-cosmix$models$knn_gower$cross_entropy(mod, data_test, data_test$effect_class)
+cosmix$models$knn_gower$cross_entropy(mod, data_test, data_test$effect_class) / log(2)
 
 
 # ── Where do "slight effect" cases go? ───────────────────────────────────────

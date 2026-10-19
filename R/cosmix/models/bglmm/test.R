@@ -1,6 +1,16 @@
 box::use(stats[predict])
+box::use(../binary[binarize_truth, prob_class2, binarize_probs,
+                   binary_cross_entropy, binary_confusion_matrix])
 
-binarize <- function(x) ifelse(x == "0", "0", "1")
+#' Posterior-mean class probabilities [obs x classes] with class-label names.
+predict_proba <- function(model, newdata, class_levels) {
+  box::use(brms[posterior_epred])
+  # posterior_epred returns [draws x obs x classes]; average over draws.
+  probs      <- posterior_epred(model, newdata = newdata, allow_new_levels = TRUE)
+  mean_probs <- apply(probs, c(2, 3), mean)
+  colnames(mean_probs) <- class_levels
+  mean_probs
+}
 
 #' Classification accuracy of a brmsfit model.
 #'
@@ -13,8 +23,8 @@ binarize <- function(x) ifelse(x == "0", "0", "1")
 #' @param newy Factor or character vector of true class labels.
 #' @param summary Logical; if `TRUE` (default) uses the posterior mean
 #'   probability for the point prediction.
-#' @param binarize If TRUE, collapse all non-"0" classes to "1" before
-#'   evaluating (binary effect vs. no-effect).
+#' @param binarize If TRUE, evaluate the binary problem: truth is class "2"
+#'   vs. classes "0"/"1"; prediction is "1" iff P(class 2) > 0.5.
 #' @param subset Integer index vector to restrict evaluation to a subset of
 #'   rows (e.g. \code{cosmix$test_seen_idx}). NULL uses all rows.
 #'
@@ -23,8 +33,6 @@ binarize <- function(x) ifelse(x == "0", "0", "1")
 #' @export
 accuracy <- function(model, newdata, newy, summary = TRUE,
                      binarize = FALSE, subset = NULL) {
-  box::use(brms[posterior_epred])
-
   # Capture all class levels before any subsetting
   class_levels <- levels(as.factor(newy))
 
@@ -33,17 +41,14 @@ accuracy <- function(model, newdata, newy, summary = TRUE,
     newy    <- newy[subset]
   }
 
-  # posterior_epred returns an array [draws x obs x classes]; average over
-  # draws to get a [obs x classes] probability matrix.
-  probs       <- posterior_epred(model, newdata = newdata, allow_new_levels = TRUE)
-  mean_probs  <- apply(probs, c(2, 3), mean)
-  pred_labels <- class_levels[max.col(mean_probs)]
+  mean_probs <- predict_proba(model, newdata, class_levels)
 
   if (binarize) {
-    pred_labels <- binarize(pred_labels)
-    newy        <- binarize(newy)
+    pred_labels <- binarize_probs(prob_class2(mean_probs))
+    newy        <- binarize_truth(newy)
+  } else {
+    pred_labels <- class_levels[max.col(mean_probs)]
   }
-
 
   n_NA <- sum(is.na(pred_labels))
   if(n_NA > 0) {
@@ -58,8 +63,8 @@ accuracy <- function(model, newdata, newy, summary = TRUE,
 #' @param model A `brmsfit` object returned by [train()].
 #' @param newdata A data frame of new observations.
 #' @param newy Factor or character vector of true class labels.
-#' @param binarize If TRUE, collapse all non-"0" classes to "1" before
-#'   evaluating (binary effect vs. no-effect).
+#' @param binarize If TRUE, evaluate the binary problem: truth is class "2"
+#'   vs. classes "0"/"1"; prediction is "1" iff P(class 2) > 0.5.
 #' @param subset Integer index vector to restrict evaluation to a subset of
 #'   rows (e.g. \code{cosmix$test_seen_idx}). NULL uses all rows.
 #'
@@ -68,7 +73,7 @@ accuracy <- function(model, newdata, newy, summary = TRUE,
 #' @export
 confusion_matrix <- function(model, newdata, newy,
                              binarize = FALSE, subset = NULL) {
-  box::use(brms[posterior_epred], caret[confusionMatrix])
+  box::use(caret[confusionMatrix])
 
   class_levels <- levels(as.factor(newy))
 
@@ -77,25 +82,21 @@ confusion_matrix <- function(model, newdata, newy,
     newy    <- newy[subset]
   }
 
-  probs       <- posterior_epred(model, newdata = newdata, allow_new_levels = TRUE)
-  mean_probs  <- apply(probs, c(2, 3), mean)
-  pred_labels <- class_levels[max.col(mean_probs)]
+  mean_probs <- predict_proba(model, newdata, class_levels)
 
   if (binarize) {
-    pred_labels <- binarize(pred_labels)
-    newy        <- binarize(newy)
-    confusionMatrix(factor(pred_labels), factor(newy), positive = "1")
-  } else {
-    confusionMatrix(as.factor(pred_labels), as.factor(newy))
+    return(binary_confusion_matrix(newy, prob_class2(mean_probs)))
   }
-}
 
+  pred_labels <- class_levels[max.col(mean_probs)]
+  confusionMatrix(as.factor(pred_labels), as.factor(newy))
+}
 
 
 #' Binary cross-entropy loss of a brmsfit model.
 #'
-#' Collapses all non-"0" classes into binary class "1" and computes
-#' cross-entropy from posterior mean class probabilities.
+#' Binary target is class "2" vs. classes "0"/"1"; the predicted probability
+#' is the posterior mean of P(class 2).
 #'
 #' @param model A `brmsfit` object returned by [train()].
 #' @param newdata A data frame of new observations.
@@ -107,15 +108,7 @@ confusion_matrix <- function(model, newdata, newy,
 #' @return A scalar binary cross-entropy value.
 #'
 #' @export
-cross_entropy <- function(
-  model,
-  newdata,
-  newy,
-  subset = NULL,
-  eps = 1e-15
-) {
-  box::use(brms[posterior_epred])
-
+cross_entropy <- function(model, newdata, newy, subset = NULL, eps = 1e-15) {
   # Capture class levels before subsetting
   class_levels <- levels(as.factor(newy))
 
@@ -124,34 +117,6 @@ cross_entropy <- function(
     newy    <- newy[subset]
   }
 
-  # [draws x observations x classes]
-  probs <- posterior_epred(
-    model,
-    newdata = newdata,
-    allow_new_levels = TRUE
-  )
-
-  # Posterior mean probabilities: [observations x classes]
-  mean_probs <- apply(probs, c(2, 3), mean)
-
-  colnames(mean_probs) <- class_levels
-
-  # Binary truth:
-  # 0 = no effect
-  # 1 = any non-zero class
-  y_bin <- as.integer(as.character(newy) != "0")
-
-  # Binary probability of effect
-  p_effect <- 1 - mean_probs[, "0"]
-
-  # Avoid log(0)
-  p_effect <- pmax(
-    pmin(p_effect, 1 - eps),
-    eps
-  )
-
-  -mean(
-    y_bin * log(p_effect) +
-      (1 - y_bin) * log(1 - p_effect)
-  )
+  mean_probs <- predict_proba(model, newdata, class_levels)
+  binary_cross_entropy(newy, prob_class2(mean_probs), eps = eps)
 }

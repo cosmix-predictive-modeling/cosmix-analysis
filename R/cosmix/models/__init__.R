@@ -6,5 +6,6 @@ box::use(
   ./naivebayes,
   ./knn,
   ./knn_gower,
-  ./catboost
+  ./catboost,
+  ./binary
 )

@@ -1,11 +1,18 @@
 box::use(stats[predict])
+box::use(../binary[binarize_truth, prob_class2, binarize_probs,
+                   binary_cross_entropy, binary_confusion_matrix])
 
-binarize <- function(x) ifelse(x == "0", "0", "1")
+#' Class-probability matrix [N x classes] of a cv.glmnet model.
+predict_proba <- function(model, newx, s) {
+  # cv.glmnet returns [N x classes x lambda]; with one s, drop lambda.
+  probs <- predict(model, newx = newx, s = s, type = "response")
+  matrix(probs[, , 1L], nrow = dim(probs)[1L], dimnames = dimnames(probs)[1:2])
+}
 
 #' Classification accuracy of a cv.glmnet model.
 #'
-#' @param binarize If TRUE, collapse all non-"0" classes to "1" before
-#'   evaluating (binary effect vs. no-effect).
+#' @param binarize If TRUE, evaluate the binary problem: truth is class "2"
+#'   vs. classes "0"/"1"; prediction is "1" iff P(class 2) > 0.5.
 #' @param subset Integer index vector to restrict evaluation to a subset of
 #'   rows (e.g. \code{cosmix$test_seen_idx}). NULL uses all rows.
 #' @export
@@ -14,18 +21,18 @@ accuracy <- function(model, newx, newy, s = "lambda.1se", binarize = FALSE, subs
     newx <- newx[subset, , drop = FALSE]
     newy <- newy[subset]
   }
-  preds <- predict(model, newx = newx, s = s, type = "class") |> as.vector()
   if (binarize) {
-    preds <- binarize(preds)
-    newy  <- binarize(newy)
+    preds <- binarize_probs(prob_class2(predict_proba(model, newx, s)))
+    return(mean(preds == binarize_truth(newy)))
   }
+  preds <- predict(model, newx = newx, s = s, type = "class") |> as.vector()
   mean(preds == newy)
 }
 
 #' Confusion matrix (via caret) for a cv.glmnet model.
 #'
-#' @param binarize If TRUE, collapse all non-"0" classes to "1" before
-#'   evaluating (binary effect vs. no-effect).
+#' @param binarize If TRUE, evaluate the binary problem: truth is class "2"
+#'   vs. classes "0"/"1"; prediction is "1" iff P(class 2) > 0.5.
 #' @param subset Integer index vector to restrict evaluation to a subset of
 #'   rows (e.g. \code{cosmix$test_seen_idx}). NULL uses all rows.
 #' @export
@@ -35,20 +42,17 @@ confusion_matrix <- function(model, newx, newy, s = "lambda.1se", binarize = FAL
     newx <- newx[subset, , drop = FALSE]
     newy <- newy[subset]
   }
-  preds <- predict(model, newx = newx, s = s, type = "class") |> as.vector()
   if (binarize) {
-    preds <- binarize(preds)
-    newy  <- binarize(newy)
-    confusionMatrix(factor(preds), factor(newy), positive = "1")
-  } else {
-    confusionMatrix(as.factor(preds), as.factor(newy))
+    return(binary_confusion_matrix(newy, prob_class2(predict_proba(model, newx, s))))
   }
+  preds <- predict(model, newx = newx, s = s, type = "class") |> as.vector()
+  confusionMatrix(as.factor(preds), as.factor(newy))
 }
 
 #' Binary cross-entropy loss of a cv.glmnet model.
 #'
-#' Collapses all non-"0" classes into the positive ("1") class and evaluates
-#' the corresponding predicted probability using binary cross-entropy.
+#' Binary target is class "2" vs. classes "0"/"1"; the predicted probability
+#' is P(class 2).
 #'
 #' @param subset Integer index vector to restrict evaluation to a subset of
 #'   rows (e.g. \code{cosmix$test_seen_idx}). NULL uses all rows.
@@ -66,27 +70,5 @@ cross_entropy <- function(
     newx <- newx[subset, , drop = FALSE]
     newy <- newy[subset]
   }
-
-  # Predicted probabilities for the original classes
-  probs <- predict(
-    model,
-    newx = newx,
-    s = s,
-    type = "response"
-  )
-
-  # cv.glmnet returns [N x classes x lambda].
-  # With one value of s, remove the lambda dimension.
-  probs <- probs[, , 1L]
-
-  # Binary target: 0 = no effect, 1 = any effect
-  y <- as.integer(newy != "0")
-
-  # Probability of any effect
-  p <- 1 - probs[, "0"]
-
-  # Avoid log(0)
-  p <- pmax(pmin(p, 1 - eps), eps)
-
-  -mean(y * log(p) + (1 - y) * log(1 - p))
+  binary_cross_entropy(newy, prob_class2(predict_proba(model, newx, s)), eps = eps)
 }

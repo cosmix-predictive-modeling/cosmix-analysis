@@ -123,16 +123,22 @@ loss_fn <- nn_cross_entropy_loss()
 
 # ── Helpers ────────────────────────────────────────────────────────────────────
 
+# Binary problem: torch class 3 (= original class "2") vs. torch classes 1-2
+# (= original "0"/"1"). Predict binary 1 iff P(torch class 3) > 0.5; the same
+# probability is used for the binary cross-entropy in metrics_dl().
 accuracy_dl <- function(net, dl, binarize = FALSE) {
   net$eval()
   correct <- total <- 0L
   with_no_grad({
     loop(for (b in dl) {
-      pred <- net(b$pest_idx, b$X)$argmax(dim = 2L)
-      y    <- b$y
+      logits <- net(b$pest_idx, b$X)
+      y      <- b$y
       if (binarize) {
-        pred <- (pred > 1L)$to(dtype = torch_long())
-        y    <- (y    > 1L)$to(dtype = torch_long())
+        p2   <- nnf_softmax(logits, dim = 2L)[, 3]
+        pred <- (p2 > 0.5)$to(dtype = torch_long())
+        y    <- (y == 3L)$to(dtype = torch_long())
+      } else {
+        pred <- logits$argmax(dim = 2L)
       }
       correct <- correct + as.integer((pred == y)$sum())
       total   <- total   + y$size(1L)
@@ -155,13 +161,12 @@ metrics_dl <- function(net, dl, binarize = FALSE, eps = 1e-15) {
       y      <- b$y
 
       if (binarize) {
-        probs <- nnf_softmax(logits, dim = 2L)
-        # torch class 1 = original class 0 (no effect)
-        # torch classes 2 + 3 = effect
-        p_effect <- 1 - probs[, 1]
-        probs_binary <- c(probs_binary, as.numeric(p_effect))
-        pred <- (pred > 1L)$to(dtype = torch_long())
-        y    <- (y    > 1L)$to(dtype = torch_long())
+        # torch class 3 = original class "2" (effect)
+        # torch classes 1 + 2 = original "0"/"1" (merged)
+        p2   <- nnf_softmax(logits, dim = 2L)[, 3]
+        probs_binary <- c(probs_binary, as.numeric(p2))
+        pred <- (p2 > 0.5)$to(dtype = torch_long())
+        y    <- (y == 3L)$to(dtype = torch_long())
       }
 
       preds <- c(preds, as.integer(pred))
