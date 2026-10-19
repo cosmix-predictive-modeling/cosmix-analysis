@@ -3,6 +3,10 @@ fml <- effect_class ~
   effect_type * endpoint * pesticide_tmoa_group * paf_acute +
   effect_type * endpoint * pesticide_tmoa * paf_acute + 
   effect_type * endpoint * pesticide * paf_acute +
+  effect_type * endpoint_group * pesticide_type * paf_acute + 
+  effect_type * endpoint_group * pesticide_tmoa_group * paf_acute +
+  effect_type * endpoint_group * pesticide_tmoa * paf_acute + 
+  effect_type * endpoint_group * pesticide * paf_acute +
   . +
   . ^ 2
 
