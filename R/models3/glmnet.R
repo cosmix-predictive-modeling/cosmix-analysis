@@ -15,7 +15,7 @@ y_train <- cosmix $ data_train $ effect_class
 # (unseen during training) and ~50% pesticides shared with other folds (seen).
 foldid <- cosmix $ make_pesticide_folds(cosmix $ data_train)
 
-mod <- cosmix $ models $ glmnet $ train(X = X_train, y = y_train, foldid = foldid)
+mod <- cosmix $ models $ glmnet $ train(X = X_train, y = y_train, foldid = foldid, standardize = FALSE)
 
 plot(mod)
 
