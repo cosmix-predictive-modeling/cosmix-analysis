@@ -33,9 +33,23 @@ EFFECT_COLORS <- c(direct = "#D55E00", indirect = "#0072B2")
 P_TYPE_LEVELS <- c("herbicide", "fungicide", "insecticide")
 EFFECT_LEVELS <- c("direct", "indirect")
 
+# Publication labels for facet strips (display-only; fixes casing and the
+# "Artrophod" spelling in the source data without touching the dataset)
+GROUP_LABELS <- c(
+  "Artrophod invertebrate" = "Arthropod invertebrates",
+  "Decomposition" = "Decomposition",
+  "Invertebrate community" = "Invertebrate community",
+  "Metabolism" = "Metabolism",
+  "Non-artrophod invertebrate" = "Non-arthropod invertebrates",
+  "Primary producer community" = "Primary producer community",
+  "Primary producers" = "Primary producers",
+  "Vertebrates" = "Vertebrates"
+)
+
 # ----------------------------- Load predictions -----------------------------
 
 ice <- readRDS(IN_FILE)
+ice$endpoint_group <- unname(GROUP_LABELS[ice$endpoint_group])
 cat(sprintf("Loaded %s: %d rows, %d observations, %d grid points\n",
             IN_FILE, nrow(ice), nrow(unique(ice["row_id"])), nrow(unique(ice["paf_grid"]))))
 
@@ -131,7 +145,16 @@ build_ice_plot <- function(data_ind, data_agg, data_rug,
       color = "Effect type", fill = "Effect type"
     ) +
     theme_minimal(base_size = 11) +
-    theme(strip.text = element_text(face = "bold"))
+    theme(
+      legend.position = "top",
+      strip.text = element_text(face = "bold", size = 10),
+      axis.text = element_text(size = 9),
+      axis.title = element_text(size = 11),
+      panel.grid.minor = element_blank(),
+      plot.title = element_text(face = "bold", size = 12),
+      plot.subtitle = element_text(colour = "grey30", size = 10),
+      plot.caption = element_text(size = 7, hjust = 0, colour = "grey30")
+    )
 
   if (is.null(n_rows)) {
     p <- p + facet_grid(row_facet ~ pesticide_type)
@@ -160,9 +183,10 @@ for (v in c("pesticide_type", "effect_type")) {
 
 if (!dir.exists(PLOT_DIR)) dir.create(PLOT_DIR, recursive = TRUE)
 
-save_figure <- function(p, base_name, height_in) {
-  ggsave(paste0(base_name, ".pdf"), p, width = 12, height = height_in)
-  ggsave(paste0(base_name, ".png"), p, width = 12, height = height_in, dpi = DPI)
+save_figure <- function(p, base_name, height_mm) {
+  ggsave(paste0(base_name, ".pdf"), p, width = 180, height = height_mm, units = "mm")
+  ggsave(paste0(base_name, ".png"), p, width = 180, height = height_mm,
+         units = "mm", dpi = DPI, bg = "white")
   cat("  written:", paste0(base_name, ".pdf/.png\n"))
 }
 
@@ -181,14 +205,14 @@ for (pg in seq_len(n_pages)) {
     res_group$rug |> filter(row_facet %in% grps)
   ) +
     labs(
-      title    = sprintf("ICE curves by endpoint group: predicted probability of %s (%s) vs acute PAF",
-                         TARGET_CLASS, CLASS_LABELS[TARGET_CLASS]),
+      title    = sprintf("ICE curves by endpoint group: predicted probability of '%s' vs acute PAF",
+                         CLASS_LABELS[TARGET_CLASS]),
       subtitle = "Thin lines: individual scenarios. Thick lines: unweighted mean over observed scenarios.",
       caption  = caption_text
     )
 
   save_figure(p, file.path(PLOT_DIR, sprintf("ice_catboost_class%s_endpointgroup_page%02d", TARGET_CLASS, pg)),
-              height_in = 3.5 * length(grps) + 2)
+              height_mm = 60 * length(grps) + 45)
 }
 
 write.csv(res_group$meta,
@@ -206,14 +230,14 @@ p_all <- build_ice_plot(
   n_rows = 1
 ) +
   labs(
-    title    = sprintf("ICE curves (all endpoints pooled): predicted probability of %s (%s) vs acute PAF",
-                       TARGET_CLASS, CLASS_LABELS[TARGET_CLASS]),
+    title    = sprintf("ICE curves (all endpoints pooled): predicted probability of '%s' vs acute PAF",
+                       CLASS_LABELS[TARGET_CLASS]),
     subtitle = "Thin lines: individual scenarios. Thick lines: unweighted mean over observed scenarios.",
     caption  = caption_text
   )
 
 save_figure(p_all, file.path(PLOT_DIR, sprintf("ice_catboost_class%s_generic", TARGET_CLASS)),
-            height_in = 4.5)
+            height_mm = 110)
 
 write.csv(res_all$meta,
           file.path(PLOT_DIR, sprintf("ice_catboost_class%s_generic_counts.csv", TARGET_CLASS)),

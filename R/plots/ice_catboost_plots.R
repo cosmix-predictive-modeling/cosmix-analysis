@@ -37,9 +37,26 @@ EFFECT_COLORS <- c(direct = "#D55E00", indirect = "#0072B2")
 P_TYPE_LEVELS <- c("herbicide", "fungicide", "insecticide")
 EFFECT_LEVELS <- c("direct", "indirect")
 
+# Publication labels for facet strips (display-only; fixes casing and the
+# "clorophyll" spelling in the source data without touching the dataset)
+END_LABELS <- c(
+  clorophyll_a = "Chlorophyll a", decomposition = "Decomposition",
+  fish_and_tadpoles = "Fish and tadpoles", insecta = "Insecta",
+  macrocrustacea = "Macrocrustacea",
+  macroinvertebrates_comm = "Macroinvertebrate community",
+  macrophytes = "Macrophytes", microcrustacea = "Microcrustacea",
+  molluscs = "Molluscs", nutrients = "Nutrients",
+  other_macroinvertebrate_taxa = "Other macroinvertebrate taxa",
+  other_zooplankton_taxa = "Other zooplankton taxa", oxygen = "Oxygen",
+  periphyton = "Periphyton", ph = "pH", phytoplankton = "Phytoplankton",
+  phytoplankton_comm = "Phytoplankton community", rotifers = "Rotifers",
+  zooplankton_comm = "Zooplankton community"
+)
+
 # ----------------------------- Load predictions -----------------------------
 
 ice <- readRDS(IN_FILE)
+ice$endpoint <- unname(END_LABELS[ice$endpoint])
 cat(sprintf("Loaded %s: %d rows, %d observations, %d grid points\n",
             IN_FILE, nrow(ice), nrow(unique(ice["row_id"])), nrow(unique(ice["paf_grid"]))))
 
@@ -116,16 +133,22 @@ build_ice_plot <- function(data_ind, data_agg, data_rug, target_class = TARGET_C
     scale_color_manual(values = EFFECT_COLORS) +
     scale_fill_manual(values = EFFECT_COLORS) +
     labs(
-      title    = sprintf("ICE curves: predicted probability of %s (%s) vs acute PAF",
-                         target_class, CLASS_LABELS[target_class]),
+      title    = sprintf("ICE curves: predicted probability of '%s' vs acute PAF",
+                         CLASS_LABELS[target_class]),
       subtitle = "Thin lines: individual scenarios. Thick lines: unweighted mean over observed scenarios.",
       x = "Acute PAF (scaled)", y = "Predicted probability",
       color = "Effect type", fill = "Effect type"
     ) +
     theme_minimal(base_size = 11) +
     theme(
-      strip.text = element_text(face = "bold"),
-      plot.caption = element_text(size = 8, hjust = 0)
+      legend.position = "top",
+      strip.text = element_text(face = "bold", size = 10),
+      axis.text = element_text(size = 9),
+      axis.title = element_text(size = 11),
+      panel.grid.minor = element_blank(),
+      plot.title = element_text(face = "bold", size = 12),
+      plot.subtitle = element_text(colour = "grey30", size = 10),
+      plot.caption = element_text(size = 7, hjust = 0, colour = "grey30")
     )
   p
 }
@@ -181,8 +204,10 @@ for (pg in seq_len(n_pages)) {
     labs(caption = caption_text)
 
   base <- file.path(PLOT_DIR, sprintf("ice_catboost_class%s_page%02d", TARGET_CLASS, pg))
-  ggsave(paste0(base, ".pdf"), p, width = 12, height = 4 * length(eps) + 2)
-  ggsave(paste0(base, ".png"), p, width = 12, height = 4 * length(eps) + 2, dpi = DPI)
+  h_mm <- 60 * length(eps) + 45
+  ggsave(paste0(base, ".pdf"), p, width = 180, height = h_mm, units = "mm")
+  ggsave(paste0(base, ".png"), p, width = 180, height = h_mm,
+         units = "mm", dpi = DPI, bg = "white")
   cat(sprintf("Page %d/%d: endpoints %s\n", pg, n_pages, paste(eps, collapse = ", ")))
 }
 

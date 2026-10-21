@@ -32,14 +32,14 @@ foldid <- cosmix$make_pesticide_folds(cosmix$data_train, n_folds = 10)
 # budget. We ignore its internal (max-mean) iteration pick below and apply
 # our own selection rule to fit$cv.
 
-fit <- cosmix$models$catboost$train_v2(
-  X_df        = train_df[, x_cols],
-  y           = train_df$y,
-  foldid      = foldid,
-  iterations  = 1000,
-  eval_period = 20,
-  verbose     = TRUE
-)
+# fit <- cosmix$models$catboost$train_v2(
+#   X_df        = train_df[, x_cols],
+#   y           = train_df$y,
+#   foldid      = foldid,
+#   iterations  = 1000,
+#   eval_period = 20,
+#   verbose     = TRUE
+# )
 
 fit <- readRDS("exports/catboost_fit_20261007.rds")
 mod <- catboost::catboost.load_model("exports/catboost_20261007")
@@ -65,20 +65,20 @@ best_iterations <- max(fit$cv$iterations[best_pos], 1L)
 
 # Refit the final model on all training rows at the selected iteration count
 # (single fit; matches the parameters used inside train_v2).
-mod <- withr::with_seed(840, {
-  catboost::catboost.train(
-    train_pool,
-    params = list(
-      loss_function  = "MultiClass",
-      eval_metric    = "Accuracy",
-      iterations     = best_iterations,
-      use_best_model = FALSE,
-      random_seed    = 840,
-      verbose        = 0
-    )
+# mod <- withr::with_seed(840, {
+#   catboost::catboost.train(
+#     train_pool,
+#     params = list(
+#       loss_function  = "MultiClass",
+#       eval_metric    = "Accuracy",
+#       iterations     = best_iterations,
+#       use_best_model = FALSE,
+#       random_seed    = 840,
+#       verbose        = 0
+#     )
 
-  )
-})
+#   )
+# })
 
 
 # --------------------------- 6) Evaluate ------------------------------
@@ -188,6 +188,7 @@ saveRDS(catboost_fit, "exports/catboost_fit_20261007.rds")
 #   - SHAP:                   mean(|SHAP|) across test observations
 # Note: mod already has a live handle here; if starting from the RDS use
 # catboost::catboost.restore_handle(fit$model).
+library(ggplot2)
 
 imp_pvc <- catboost::catboost.get_feature_importance(mod, type = "PredictionValuesChange")
 imp_lfc <- catboost::catboost.get_feature_importance(mod, type = "LossFunctionChange", pool = test_pool)
@@ -208,29 +209,51 @@ imp_df <- data.frame(
 
 print(imp_df[order(-imp_df$pvc), ], row.names = FALSE)
 
-# Rescale each measure to % of its max so the three can be compared
-imp_long <- imp_df |>
-  transform(
-    pvc  = 100 * pvc  / max(pvc),
-    lfc  = 100 * lfc  / max(abs(lfc)),
-    shap = 100 * shap / max(shap)
-  ) |>
-  transform(feature = reorder(feature, pvc)) |>
-  reshape(
-    direction = "long",
-    varying   = c("pvc", "lfc", "shap"),
-    v.names   = "importance",
-    timevar   = "measure",
-    times     = c("PredictionValuesChange", "LossFunctionChange", "mean |SHAP|")
-  )
+# Publication-ready plot: mean |SHAP| only, raw scale
+imp_shap_df <- imp_df[, c("feature", "shap")]
+# Human-readable labels (shared with the permutation-importance plot)
+feature_labels <- c(
+  pesticide = "Pesticide", pesticide_tmoa = "Pesticide TMOA",
+  pesticide_tmoa_group = "Pesticide TMOA group",
+  pesticide_type = "Pesticide type",
+  pesticide_log_henry = "Pesticide log Henry",
+  pesticide_log_koc = "Pesticide log Koc",
+  pesticide_log_kow = "Pesticide log Kow",
+  endpoint = "Endpoint", endpoint_group = "Endpoint group",
+  effect_type = "Effect type", paf_acute = "PAF acute",
+  log_dt50 = "log DT50", n_applications = "N applications",
+  hydrology = "Hydrology", exposure_type = "Exposure type",
+  climate = "Climate", sediment = "Sediment"
+)
+imp_shap_df$label <- feature_labels[imp_shap_df$feature]
+imp_shap_df$label <- reorder(imp_shap_df$label, imp_shap_df$shap)
 
-ggplot(imp_long, aes(importance, feature)) +
-  geom_point(aes(color = measure)) +
-  labs(
-    title = "CatBoost feature importance (rescaled to % of max)",
-    x     = NULL, y = NULL, color = NULL
+p_shap <- ggplot(imp_shap_df, aes(shap, label)) +
+  geom_col(fill = "grey25") +
+  scale_x_continuous(
+    expand = expansion(mult = c(0, 0.05)),
+    breaks = scales::breaks_pretty(n = 5)
   ) +
-  theme_minimal()
+  labs(
+    title = "CatBoost feature importance",
+    subtitle = "Mean absolute SHAP value",
+    x = "Mean |SHAP| value", y = NULL
+  ) +
+  theme_minimal(base_size = 11) +
+  theme(
+    plot.title = element_text(face = "bold"),
+    plot.subtitle = element_text(colour = "grey30"),
+    panel.grid.major.y = element_blank(),
+    axis.text.y = element_text(size = 11),
+    axis.title.x = element_text(size = 11)
+  )
+p_shap
+
+# High-resolution export (300 dpi PNG ~ 6.9 x 4.3 in, plus vector PDF)
+ggsave("figures/catboost_shap_importance.png", p_shap,
+       width = 175, height = 110, units = "mm", dpi = 300, bg = "white")
+ggsave("figures/catboost_shap_importance.pdf", p_shap,
+       width = 175, height = 110, units = "mm")
 
 # Top SHAP beeswarm: per-observation SHAP of the 10 most important features
 top_features <- imp_df$feature[order(-imp_df$shap)][1:min(10, length(x_cols))]
@@ -372,3 +395,67 @@ print(tab_slight)
 misclassified <- pred_label != "1"
 print(table(pred_label[misclassified]))
 prop.table(table(pred_label[misclassified]))
+
+
+# --------------------------- 13) Permutation importance ----------------
+# Accuracy drop when a feature is randomly shuffled in the test set. Shuffling
+# a feature also shuffles all features nested within it (less granular
+# encodings, see cosmix$permute_feature) with the same permutation.
+# B repetitions per feature; importance = baseline accuracy - permuted accuracy.
+
+B <- 100
+baseline <- cosmix$models$catboost$accuracy(mod, test_pool, test_df$y)
+
+perm_imp <- do.call(
+  rbind,
+  lapply(x_cols, function(f) {
+    drops <- replicate(B, {
+      perm_df <- cosmix$permute_feature(test_df, f)
+      perm_pool <- cosmix$models$catboost$make_pool(perm_df[, x_cols], perm_df$y)
+      baseline - cosmix$models$catboost$accuracy(mod, perm_pool, perm_df$y)
+    })
+    data.frame(feature = f, drop = drops)
+  })
+)
+
+perm_sum <- aggregate(drop ~ feature, perm_imp,
+                      function(d) c(mean = mean(d), sd = sd(d)))
+perm_sum <- data.frame(
+  feature = perm_sum$feature,
+  mean_drop = perm_sum$drop[, "mean"],
+  sd_drop   = perm_sum$drop[, "sd"],
+  se_drop = perm_sum$drop[, "sd"] / sqrt(B)
+)
+perm_sum$label <- feature_labels[perm_sum$feature]
+perm_sum$label <- reorder(perm_sum$label, perm_sum$mean_drop)
+print(perm_sum[order(-perm_sum$mean_drop), ], row.names = FALSE)
+
+p_perm <- ggplot(perm_sum, aes(mean_drop, label)) +
+  geom_col(fill = "grey25") +
+  # geom_errorbar(aes(xmin = mean_drop - se_drop, xmax = mean_drop + se_drop),
+  #               orientation = "y", width = 0.25, linewidth = 0.4) +
+  geom_vline(xintercept = 0, linetype = "solid", colour = "grey40") +
+  geom_vline(xintercept = 2 * sqrt(baseline * (1-baseline) / nrow(cosmix$data_test)), linetype = "dashed", colour = "grey40") +
+  scale_x_continuous(expand = expansion(mult = c(0.05, 0.1)), labels = scales::percent) +
+  labs(
+    title = "CatBoost permutation importance",
+    subtitle = paste0(
+      "Mean \u00b1 sd drop over ", B, " permutations",
+      "\nBaseline accuracy = ", sprintf("%.3f", baseline)
+    ),
+    x = "Drop in accuracy", y = NULL
+  ) +
+  theme_minimal(base_size = 11) +
+  theme(
+    plot.title = element_text(face = "bold"),
+    plot.subtitle = element_text(colour = "grey30"),
+    panel.grid.major.y = element_blank(),
+    axis.text.y = element_text(size = 11),
+    axis.title.x = element_text(size = 11)
+  )
+p_perm
+
+ggsave("figures/catboost_permutation_importance.png", p_perm,
+       width = 175, height = 110, units = "mm", dpi = 300, bg = "white")
+ggsave("figures/catboost_permutation_importance.pdf", p_perm,
+       width = 175, height = 110, units = "mm")

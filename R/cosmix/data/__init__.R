@@ -2,7 +2,8 @@ box::use(
   ./import[import],
   ./split[split],
   ./feature_engineering[preprocess, compute_scale_params],
-  ./folds[make_pesticide_folds]
+  ./folds[make_pesticide_folds],
+  ./permutation[permute_feature]
 )
 
 data_raw   <- import()
@@ -31,3 +32,6 @@ test_unseen_idx <- which(!data_test$pesticide %in% data_train$pesticide)
 
 #' @export
 make_pesticide_folds <- make_pesticide_folds
+
+#' @export
+permute_feature <- permute_feature
