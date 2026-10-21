@@ -382,31 +382,66 @@ cosmix$models$binary$binary_cross_entropy(y[idx_direct],  p2[idx_direct])  / log
 cosmix$models$binary$binary_cross_entropy(y[!idx_direct], p2[!idx_direct]) / log(2)
 
 # ── 6) Side-by-side comparison with the individual models ────────────────────
-# Same metrics, computed from the same probability matrices.
+# Same metrics, computed from the same probability matrices. Each model is
+# evaluated on both the training set (in-sample accuracies) and the test set,
+# with precision/recall of the binary problem (positive = class "2", predicted
+# when P(class 2) > 0.5 — the project's binarize convention).
 
-eval_model <- function(P, label) {
+metrics_from_probs <- function(P, df) {
+  y_i <- df$effect_class
   pred <- factor(y_levels[max.col(P, ties.method = "first")], levels = y_levels)
   p2i  <- P[, "2"]
+  yb   <- ifelse(as.character(y_i) == "2", "1", "0")
+  pb   <- ifelse(p2i > 0.5, "1", "0")
+  tp <- sum(pb == "1" & yb == "1")
+  fp <- sum(pb == "1" & yb == "0")
+  fn <- sum(pb == "0" & yb == "1")
+  c(
+    acc_3class = mean(pred == y_i),
+    acc_binary = mean(pb == yb),
+    precision  = if (tp + fp > 0) tp / (tp + fp) else NA_real_,
+    recall     = if (tp + fn > 0) tp / (tp + fn) else NA_real_,
+    ce_bits    = cosmix$models$binary$binary_cross_entropy(y_i, p2i) / log(2),
+    ce_mc_bits = -mean(log(pmin(pmax(
+      P[cbind(seq_along(y_i), match(as.character(y_i), y_levels))], eps), 1))) / log(2)
+  )
+}
+
+eval_model <- function(label, proba_fn) {
+  m_tr <- metrics_from_probs(proba_fn(data_train), data_train)
+  m_te <- metrics_from_probs(proba_fn(data_test),  data_test)
+
+  P_te  <- proba_fn(data_test)
+  p2i   <- P_te[, "2"]
+  sub_acc <- function(idx) {
+    yb <- ifelse(as.character(y[idx]) == "2", "1", "0")
+    pb <- ifelse(p2i[idx] > 0.5, "1", "0")
+    mean(pb == yb)
+  }
   data.frame(
-    model        = label,
-    acc_3class   = mean(pred == y),
-    acc_binary   = mean(ifelse(p2i > 0.5, "1", "0") == ifelse(as.character(y) == "2", "1", "0")),
-    acc_seen     = mean(ifelse(p2i[idx_seen]   > 0.5, "1", "0") == ifelse(as.character(y[idx_seen])   == "2", "1", "0")),
-    acc_unseen   = mean(ifelse(p2i[idx_unseen] > 0.5, "1", "0") == ifelse(as.character(y[idx_unseen]) == "2", "1", "0")),
-    acc_direct   = mean(ifelse(p2i[idx_direct]  > 0.5, "1", "0") == ifelse(as.character(y[idx_direct])  == "2", "1", "0")),
-    acc_indirect = mean(ifelse(p2i[!idx_direct] > 0.5, "1", "0") == ifelse(as.character(y[!idx_direct]) == "2", "1", "0")),
-    ce_bits      = cosmix$models$binary$binary_cross_entropy(y, p2i) / log(2),
-    ce_mc_bits   = -mean(log(pmin(pmax(P[cbind(seq_along(y), match(as.character(y), y_levels))], eps), 1))) / log(2)
+    model         = label,
+    train_acc_3class = m_tr[["acc_3class"]],
+    train_acc_binary = m_tr[["acc_binary"]],
+    test_acc_3class  = m_te[["acc_3class"]],
+    test_acc_binary  = m_te[["acc_binary"]],
+    precision        = m_te[["precision"]],
+    recall           = m_te[["recall"]],
+    acc_seen         = sub_acc(idx_seen),
+    acc_unseen       = sub_acc(idx_unseen),
+    acc_direct       = sub_acc(idx_direct),
+    acc_indirect     = sub_acc(!idx_direct),
+    test_ce_bits     = m_te[["ce_bits"]],
+    test_ce_mc_bits  = m_te[["ce_mc_bits"]]
   )
 }
 
 comparison <- rbind(
-  eval_model(proba_catboost(data_test), "catboost"),
-  eval_model(proba_rf(data_test),       "rf"),
-  eval_model(proba_knn(data_test),      "knn_gower"),
-  eval_model(proba_nnet(data_test),     "nnet"),
-  eval_model(proba_glmnet(data_test),   "glmnet"),
-  eval_model(probs,                     "ENSEMBLE")
+  eval_model("catboost",  proba_catboost),
+  eval_model("rf",        proba_rf),
+  eval_model("knn_gower", proba_knn),
+  eval_model("nnet",      proba_nnet),
+  eval_model("glmnet",    proba_glmnet),
+  eval_model("ENSEMBLE",  ensemble$predict_proba)
 )
 print(comparison, row.names = FALSE, digits = 4)
 
