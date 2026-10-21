@@ -432,8 +432,8 @@ print(perm_sum[order(-perm_sum$mean_drop), ], row.names = FALSE)
 
 p_perm <- ggplot(perm_sum, aes(mean_drop, label)) +
   geom_col(fill = "grey25") +
-  # geom_errorbar(aes(xmin = mean_drop - se_drop, xmax = mean_drop + se_drop),
-  #               orientation = "y", width = 0.25, linewidth = 0.4) +
+  geom_errorbar(aes(xmin = mean_drop - se_drop, xmax = mean_drop + se_drop),
+                orientation = "y", width = 0.25, linewidth = 0.4) +
   geom_vline(xintercept = 0, linetype = "solid", colour = "grey40") +
   geom_vline(xintercept = 2 * sqrt(baseline * (1-baseline) / nrow(cosmix$data_test)), linetype = "dashed", colour = "grey40") +
   scale_x_continuous(expand = expansion(mult = c(0.05, 0.1)), labels = scales::percent) +
