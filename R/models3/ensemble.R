@@ -476,7 +476,7 @@ saveRDS(ensemble, "exports/ensemble_20261021.rds")
 
 library(ggplot2)
 
-B <- 3
+B <- 25
 baseline <- mean(ensemble$predict(data_test) == data_test$effect_class)
 
 perm_imp <- do.call(
@@ -586,7 +586,7 @@ cat(sprintf(
 
 # --------------------- 9b) ICE grid and predictions --------------------------
 
-GRID_N    <- 51          # grid size, includes endpoints 0 and 1
+GRID_N    <- 51         # grid size, includes endpoints 0 and 1
 PROB_TOL  <- 1e-6
 ICE_OUT   <- sprintf("exports/ice_ensemble_predictions_%s.rds", format(Sys.Date(), "%Y%m%d"))
 
