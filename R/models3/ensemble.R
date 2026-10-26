@@ -557,58 +557,31 @@ ggsave("figures/ensemble_permutation_importance.pdf", p_perm,
 # figures in exports/ice_figures_ensemble.
 
 # --------------------- 9a) Reference set (train + test) ---------------------
-# Row order is preserved by preprocess(), so raw identifiers (case_id,
-# reference_id) align positionally with the processed frames. The test raw
-# frame is reconstructed deterministically by re-running split() (seed 840),
-# exactly as in ice_catboost_predictions.R.
+# Pool train and test, group by every predictor except the concentration
+# (paf_acute), and keep one representative observation per unique combination.
+# The ICE grid then varies paf_acute from 0 to 1 for each representative while
+# all other predictors stay at their observed values.
 
 box::use(
-  cosmix.data[cosmix_cases],
-  dplyr[filter, summarise, arrange, desc, .data],
-  withr[with_seed]
-)
-
-test_raw <- with_seed(840, {
-  test_refs <- cosmix_cases |>
-    summarise(
-      n_combinations = dplyr::n_distinct(pesticide, endpoint),
-      .by = reference_id
-    ) |>
-    arrange(rnorm(dplyr::n())) |>
-    filter(cumsum(n_combinations) <= 250) |>
-    with(reference_id)
-
-  cosmix_cases |> filter(.data$reference_id %in% test_refs)
-})
-stopifnot(
-  nrow(data_train) == nrow(cosmix$data_train_raw),
-  nrow(data_test)  == nrow(test_raw),
-  all(data_train$pesticide == cosmix$data_train_raw$pesticide),
-  all(data_train$endpoint  == cosmix$data_train_raw$endpoint),
-  all(data_test$pesticide  == test_raw$pesticide),
-  all(data_test$endpoint   == test_raw$endpoint),
-  all(data_test$effect_class == test_raw$effect_class)
-)
-
-reference <- rbind(
-  cosmix$data_train_raw[, c("case_id", "reference_id")],
-  test_raw[, c("case_id", "reference_id")]
+  dplyr[group_by, across, all_of, slice_sample, ungroup, n_distinct, .data]
 )
 
 ref_df <- rbind(
   transform(data_train, split = "train"),
   transform(data_test,  split = "test")
 )
-ref_df$row_id       <- paste(ref_df$split, seq_len(nrow(ref_df)), sep = "_")
-ref_df$case_id      <- reference$case_id
-ref_df$reference_id <- reference$reference_id
+cov_cols <- setdiff(names(ref_df), c("paf_acute", "split"))
+set.seed(840)
+ref_df <- ref_df |>
+  group_by(dplyr::across(dplyr::all_of(cov_cols))) |>
+  slice_sample(n = 1) |>
+  ungroup()
+ref_df$row_id <- paste(ref_df$split, seq_len(nrow(ref_df)), sep = "_")
 
 cat(sprintf(
-  "Reference set: %d observations (%d train, %d test), %d pesticides, %d references\n",
+  "Reference set: %d observations (one per unique covariate combination; %d train, %d test)\n",
   nrow(ref_df),
-  sum(ref_df$split == "train"), sum(ref_df$split == "test"),
-  nrow(unique(ref_df["pesticide"])),
-  length(unique(ref_df$reference_id))
+  sum(ref_df$split == "train"), sum(ref_df$split == "test")
 ))
 
 # --------------------- 9b) ICE grid and predictions --------------------------
@@ -628,7 +601,7 @@ ice$p_0 <- NA_real_; ice$p_1 <- NA_real_; ice$p_2 <- NA_real_
 # One ensemble prediction per grid point: copy of the reference frame with
 # paf_acute fixed to the grid value, everything else at observed values.
 for (j in seq_along(paf_grid)) {
-  df_g       <- ref_df
+  df_g       <- ref_df[, c(y_col, x_cols), drop = FALSE]
   df_g$paf_acute <- paf_grid[j]
   P          <- ensemble$predict_proba(df_g)
   idx_row    <- (j - 1L) * n_obs + seq_len(n_obs)
@@ -701,7 +674,7 @@ agg <- ice |>
     q_upper      = quantile(.data[[paste0("p_", TARGET_CLASS)]], QUANTILES[["upper"]]),
     n_obs        = n_distinct(row_id),
     n_pesticides = n_distinct(pesticide),
-    n_references = n_distinct(reference_id),
+    n_combinations = n_distinct(row_id),
     .groups = "drop"
   ) |>
   arrange(paf_grid, .by_group = TRUE)
@@ -712,7 +685,7 @@ group_meta <- ice |>
   summarise(
     n_obs        = n_distinct(row_id),
     n_pesticides = n_distinct(pesticide),
-    n_references = n_distinct(reference_id),
+    n_combinations = n_distinct(row_id),
     paf_min      = min(p_observed, na.rm = TRUE),
     paf_max      = max(p_observed, na.rm = TRUE),
     .groups = "drop"
