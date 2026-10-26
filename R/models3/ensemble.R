@@ -443,6 +443,18 @@ comparison <- rbind(
   eval_model("glmnet",    proba_glmnet),
   eval_model("ENSEMBLE",  ensemble$predict_proba)
 )
+# Add each member's CV accuracy (mean and mean - sd, the tuning selection
+# score). The ensemble itself has no CV of its own; as an approximation, its
+# row reports the weight-averaged member scores.
+cv_score <- cv_mean - cv_sd
+cv_mean_lab  <- cv_mean;  names(cv_mean_lab)[names(cv_mean_lab) == "knn"]  <- "knn_gower"
+cv_score_lab <- cv_score; names(cv_score_lab)[names(cv_score_lab) == "knn"] <- "knn_gower"
+comparison$cv_mean  <- cv_mean_lab[comparison$model]
+comparison$cv_score <- cv_score_lab[comparison$model]
+comparison$cv_mean[comparison$model == "ENSEMBLE"] <- sum(w * cv_mean[member_names])
+comparison$cv_score[comparison$model == "ENSEMBLE"] <- sum(w * cv_score[member_names])
+comparison <- comparison[, c("model", "cv_mean", "cv_score",
+                             setdiff(names(comparison), c("model", "cv_mean", "cv_score")))]
 print(comparison, row.names = FALSE, digits = 4)
 
 
