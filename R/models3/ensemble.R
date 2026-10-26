@@ -465,3 +465,367 @@ print(comparison, row.names = FALSE, digits = 4)
 # in exports/catboost_20261007).
 
 saveRDS(ensemble, "exports/ensemble_20261021.rds")
+
+
+# ── 8) Permutation importance ────────────────────────────────────────────────
+# Same procedure as models3/catboost.R, section 13, applied to the ensemble:
+# accuracy drop when a feature is randomly shuffled in the test set. Shuffling
+# a feature also shuffles all features nested within it (less granular
+# encodings, see cosmix$permute_feature) with the same permutation.
+# B repetitions per feature; importance = baseline accuracy - permuted accuracy.
+
+library(ggplot2)
+
+B <- 3
+baseline <- mean(ensemble$predict(data_test) == data_test$effect_class)
+
+perm_imp <- do.call(
+  rbind,
+  lapply(x_cols, function(f) {
+    drops <- replicate(B, {
+      perm_df <- cosmix$permute_feature(data_test, f)
+      baseline - mean(ensemble$predict(perm_df) == perm_df$effect_class)
+    })
+    data.frame(feature = f, drop = drops)
+  })
+)
+
+perm_sum <- aggregate(drop ~ feature, perm_imp,
+                      function(d) c(mean = mean(d), sd = sd(d)))
+perm_sum <- data.frame(
+  feature   = perm_sum$feature,
+  mean_drop = perm_sum$drop[, "mean"],
+  sd_drop   = perm_sum$drop[, "sd"],
+  se_drop   = perm_sum$drop[, "sd"] / sqrt(B)
+)
+feature_labels <- c(
+  pesticide = "Pesticide", pesticide_tmoa = "Pesticide TMOA",
+  pesticide_tmoa_group = "Pesticide TMOA group",
+  pesticide_type = "Pesticide type",
+  pesticide_log_henry = "Pesticide log Henry",
+  pesticide_log_koc = "Pesticide log Koc",
+  pesticide_log_kow = "Pesticide log Kow",
+  endpoint = "Endpoint", endpoint_group = "Endpoint group",
+  effect_type = "Effect type", paf_acute = "PAF acute",
+  log_dt50 = "log DT50", n_applications = "N applications",
+  hydrology = "Hydrology", exposure_type = "Exposure type",
+  climate = "Climate", sediment = "Sediment"
+)
+perm_sum$label <- feature_labels[perm_sum$feature]
+perm_sum$label <- reorder(perm_sum$label, perm_sum$mean_drop)
+print(perm_sum[order(-perm_sum$mean_drop), ], row.names = FALSE)
+
+p_perm <- ggplot(perm_sum, aes(mean_drop, label)) +
+  geom_col(fill = "grey25") +
+  geom_errorbar(aes(xmin = mean_drop - se_drop, xmax = mean_drop + se_drop),
+                orientation = "y", width = 0.25, linewidth = 0.4) +
+  geom_vline(xintercept = 0, linetype = "solid", colour = "grey40") +
+  geom_vline(xintercept = 2 * sqrt(baseline * (1 - baseline) / nrow(data_test)),
+             linetype = "dashed", colour = "grey40") +
+  scale_x_continuous(expand = expansion(mult = c(0.05, 0.1)), labels = scales::percent) +
+  labs(
+    title = "Ensemble permutation importance",
+    subtitle = paste0(
+      "Mean \u00b1 sd drop over ", B, " permutations",
+      "\nBaseline accuracy = ", sprintf("%.3f", baseline)
+    ),
+    x = "Drop in accuracy", y = NULL
+  ) +
+  theme_minimal(base_size = 11) +
+  theme(
+    plot.title = element_text(face = "bold"),
+    plot.subtitle = element_text(colour = "grey30"),
+    panel.grid.major.y = element_blank(),
+    axis.text.y = element_text(size = 11),
+    axis.title.x = element_text(size = 11)
+  )
+p_perm
+
+ggsave("figures/ensemble_permutation_importance.png", p_perm,
+       width = 175, height = 110, units = "mm", dpi = 300, bg = "white")
+ggsave("figures/ensemble_permutation_importance.pdf", p_perm,
+       width = 175, height = 110, units = "mm")
+
+
+# ── 9) ICE curves for the ensemble ───────────────────────────────────────────
+# Same pipeline as R/plots/ice_catboost_predictions.R + ice_catboost_plots.R,
+# with the ensemble as the predictor. For every observation in the pooled
+# train+test reference set, class probabilities are predicted while varying
+# the acute PAF (paf_acute, min-max scaled to the training range) over a
+# common grid in [0, 1]; all other predictors are held at their observed
+# values. Output: exports/ice_ensemble_predictions_<STAMP>.rds and faceted
+# figures in exports/ice_figures_ensemble.
+
+# --------------------- 9a) Reference set (train + test) ---------------------
+# Row order is preserved by preprocess(), so raw identifiers (case_id,
+# reference_id) align positionally with the processed frames. The test raw
+# frame is reconstructed deterministically by re-running split() (seed 840),
+# exactly as in ice_catboost_predictions.R.
+
+box::use(
+  cosmix.data[cosmix_cases],
+  dplyr[filter, summarise, arrange, desc, .data],
+  withr[with_seed]
+)
+
+test_raw <- with_seed(840, {
+  test_refs <- cosmix_cases |>
+    summarise(
+      n_combinations = dplyr::n_distinct(pesticide, endpoint),
+      .by = reference_id
+    ) |>
+    arrange(rnorm(dplyr::n())) |>
+    filter(cumsum(n_combinations) <= 250) |>
+    with(reference_id)
+
+  cosmix_cases |> filter(.data$reference_id %in% test_refs)
+})
+stopifnot(
+  nrow(data_train) == nrow(cosmix$data_train_raw),
+  nrow(data_test)  == nrow(test_raw),
+  all(data_train$pesticide == cosmix$data_train_raw$pesticide),
+  all(data_train$endpoint  == cosmix$data_train_raw$endpoint),
+  all(data_test$pesticide  == test_raw$pesticide),
+  all(data_test$endpoint   == test_raw$endpoint),
+  all(data_test$effect_class == test_raw$effect_class)
+)
+
+reference <- rbind(
+  cosmix$data_train_raw[, c("case_id", "reference_id")],
+  test_raw[, c("case_id", "reference_id")]
+)
+
+ref_df <- rbind(
+  transform(data_train, split = "train"),
+  transform(data_test,  split = "test")
+)
+ref_df$row_id       <- paste(ref_df$split, seq_len(nrow(ref_df)), sep = "_")
+ref_df$case_id      <- reference$case_id
+ref_df$reference_id <- reference$reference_id
+
+cat(sprintf(
+  "Reference set: %d observations (%d train, %d test), %d pesticides, %d references\n",
+  nrow(ref_df),
+  sum(ref_df$split == "train"), sum(ref_df$split == "test"),
+  nrow(unique(ref_df["pesticide"])),
+  length(unique(ref_df$reference_id))
+))
+
+# --------------------- 9b) ICE grid and predictions --------------------------
+
+GRID_N    <- 51          # grid size, includes endpoints 0 and 1
+PROB_TOL  <- 1e-6
+ICE_OUT   <- sprintf("exports/ice_ensemble_predictions_%s.rds", format(Sys.Date(), "%Y%m%d"))
+
+paf_grid <- seq(0, 1, length.out = GRID_N)
+n_obs    <- nrow(ref_df)
+
+ice <- ref_df[rep(seq_len(n_obs), times = GRID_N), , drop = FALSE]
+ice$paf_grid   <- rep(paf_grid, each = n_obs)
+ice$p_observed <- rep(ref_df$paf_acute, times = GRID_N)
+ice$p_0 <- NA_real_; ice$p_1 <- NA_real_; ice$p_2 <- NA_real_
+
+# One ensemble prediction per grid point: copy of the reference frame with
+# paf_acute fixed to the grid value, everything else at observed values.
+for (j in seq_along(paf_grid)) {
+  df_g       <- ref_df
+  df_g$paf_acute <- paf_grid[j]
+  P          <- ensemble$predict_proba(df_g)
+  idx_row    <- (j - 1L) * n_obs + seq_len(n_obs)
+  ice$p_0[idx_row] <- P[, "0"]
+  ice$p_1[idx_row] <- P[, "1"]
+  ice$p_2[idx_row] <- P[, "2"]
+  cat(sprintf("  grid point %d/%d done\n", j, GRID_N))
+}
+
+# Flag invalid scenarios explicitly (non-finite probabilities or probabilities
+# not summing to 1). They are kept in the output so any exclusion is visible.
+p_sum <- ice$p_0 + ice$p_1 + ice$p_2
+ice$valid <- is.finite(p_sum) & abs(p_sum - 1) <= PROB_TOL &
+  is.finite(ice$p_0) & is.finite(ice$p_1) & is.finite(ice$p_2)
+if (sum(!ice$valid) > 0) {
+  warning(sprintf("%d (observation x grid point) scenarios invalid; flagged via `valid = FALSE`",
+                  sum(!ice$valid)))
+} else {
+  cat("All scenarios valid: probabilities finite and summing to 1.\n")
+}
+
+ice$effect_class <- factor(ice$effect_class, levels = y_levels)
+saveRDS(ice, ICE_OUT)
+cat(sprintf("Saved %s (%.1f MB)\n", ICE_OUT, file.size(ICE_OUT) / 1e6))
+
+# --------------------- 9c) Aggregation and plots -----------------------------
+# Same aggregation and figure layout as ice_catboost_plots.R: mean and 10-90%
+# quantile band per pesticide_type x endpoint x effect_type, paginated over
+# endpoints, PDF + PNG.
+
+TARGET_CLASS       <- "2"
+QUANTILES          <- c(lower = 0.10, upper = 0.90)
+MIN_N_RIBBON       <- 20
+ENDPOINTS_PER_PAGE <- 3
+PLOT_DIR           <- "exports/ice_figures_ensemble"
+DPI                <- 300
+
+CLASS_LABELS <- c("0" = "No effect", "1" = "Slight effect", "2" = "Effect")
+EFFECT_COLORS <- c(direct = "#D55E00", indirect = "#0072B2")
+P_TYPE_LEVELS <- c("herbicide", "fungicide", "insecticide")
+EFFECT_LEVELS <- c("direct", "indirect")
+END_LABELS <- c(
+  clorophyll_a = "Chlorophyll a", decomposition = "Decomposition",
+  fish_and_tadpoles = "Fish and tadpoles", insecta = "Insecta",
+  macrocrustacea = "Macrocrustacea",
+  macroinvertebrates_comm = "Macroinvertebrate community",
+  macrophytes = "Macrophytes", microcrustacea = "Microcrustacea",
+  molluscs = "Molluscs", nutrients = "Nutrients",
+  other_macroinvertebrate_taxa = "Other macroinvertebrate taxa",
+  other_zooplankton_taxa = "Other zooplankton taxa", oxygen = "Oxygen",
+  periphyton = "Periphyton", ph = "pH", phytoplankton = "Phytoplankton",
+  phytoplankton_comm = "Phytoplankton community", rotifers = "Rotifers",
+  zooplankton_comm = "Zooplankton community"
+)
+
+ice$endpoint <- unname(END_LABELS[ice$endpoint])
+
+box::use(
+  dplyr[group_by, summarise, ungroup, n_distinct, .data],
+  ggplot2[geom_ribbon, geom_rug, facet_grid, scale_y_continuous,
+          scale_color_manual, scale_fill_manual, unit]
+)
+
+agg <- ice |>
+  dplyr::filter(valid) |>
+  group_by(pesticide_type, endpoint, effect_type, paf_grid) |>
+  summarise(
+    prob         = mean(.data[[paste0("p_", TARGET_CLASS)]]),
+    q_lower      = quantile(.data[[paste0("p_", TARGET_CLASS)]], QUANTILES[["lower"]]),
+    q_upper      = quantile(.data[[paste0("p_", TARGET_CLASS)]], QUANTILES[["upper"]]),
+    n_obs        = n_distinct(row_id),
+    n_pesticides = n_distinct(pesticide),
+    n_references = n_distinct(reference_id),
+    .groups = "drop"
+  ) |>
+  arrange(paf_grid, .by_group = TRUE)
+
+group_meta <- ice |>
+  dplyr::filter(valid) |>
+  group_by(pesticide_type, endpoint, effect_type) |>
+  summarise(
+    n_obs        = n_distinct(row_id),
+    n_pesticides = n_distinct(pesticide),
+    n_references = n_distinct(reference_id),
+    paf_min      = min(p_observed, na.rm = TRUE),
+    paf_max      = max(p_observed, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+build_ice_plot <- function(data_ind, data_agg, data_rug,
+                           show_ribbon = TRUE, min_n_ribbon = MIN_N_RIBBON) {
+  prob_col <- paste0("p_", TARGET_CLASS)
+  agg_t <- data_agg |>
+    dplyr::mutate(show_ribbon = show_ribbon & n_obs >= min_n_ribbon)
+
+  ggplot() +
+    geom_line(
+      data = data_ind, aes(x = paf_grid, y = .data[[prob_col]], group = row_id, color = effect_type),
+      linewidth = 0.15, alpha = 0.05, show.legend = FALSE
+    ) +
+    geom_ribbon(
+      data = dplyr::filter(agg_t, show_ribbon),
+      aes(x = paf_grid, ymin = q_lower, ymax = q_upper, fill = effect_type),
+      alpha = 0.12, show.legend = FALSE
+    ) +
+    geom_line(
+      data = agg_t, aes(x = paf_grid, y = prob, color = effect_type),
+      linewidth = 1.1
+    ) +
+    geom_rug(
+      data = data_rug, aes(x = paf_observed, color = effect_type),
+      sides = "b", alpha = 0.15, length = unit(0.01, "npc"), show.legend = FALSE
+    ) +
+    facet_grid(endpoint ~ pesticide_type) +
+    scale_y_continuous(limits = c(0, 1)) +
+    scale_color_manual(values = EFFECT_COLORS) +
+    scale_fill_manual(values = EFFECT_COLORS) +
+    labs(
+      title    = sprintf("Ensemble ICE curves: predicted probability of '%s' vs acute PAF",
+                         CLASS_LABELS[TARGET_CLASS]),
+      subtitle = "Thin lines: individual scenarios. Thick lines: unweighted mean over observed scenarios.",
+      x = "Acute PAF (scaled)", y = "Predicted probability",
+      color = "Effect type", fill = "Effect type"
+    ) +
+    theme_minimal(base_size = 11) +
+    theme(
+      legend.position = "top",
+      strip.text = element_text(face = "bold", size = 10),
+      axis.text = element_text(size = 9),
+      axis.title = element_text(size = 11),
+      panel.grid.minor = element_blank(),
+      plot.title = element_text(face = "bold", size = 12),
+      plot.subtitle = element_text(colour = "grey30", size = 10),
+      plot.caption = element_text(size = 7, hjust = 0, colour = "grey30")
+    )
+}
+
+caption_text <- paste0(
+  strwrap(paste(
+    "Ensemble model (probability average of CatBoost, random forest, kNN, neural network and LASSO).",
+    "Mean and quantile band computed with equal weight per observation (mean over observed scenarios).",
+    "The band shows the spread of predictions across scenarios, not a confidence interval or model uncertainty.",
+    "Rug ticks show observed acute PAF values; curves beyond them may involve extrapolation:",
+    "the marginal PAF range does not guarantee support for all predictor combinations.",
+    sprintf("Groups with fewer than %d observations have no quantile band.", MIN_N_RIBBON)
+  ), width = 130),
+  collapse = "\n"
+)
+
+if (!dir.exists(PLOT_DIR)) dir.create(PLOT_DIR, recursive = TRUE)
+
+rug_df <- ice |>
+  dplyr::filter(valid) |>
+  group_by(row_id) |>
+  summarise(
+    paf_observed   = p_observed[1],
+    pesticide_type = pesticide_type[1],
+    endpoint       = endpoint[1],
+    effect_type    = effect_type[1],
+    .groups = "drop"
+  )
+
+ind <- ice |> dplyr::filter(valid)
+
+ind$pesticide_type      <- factor(ind$pesticide_type,      levels = P_TYPE_LEVELS)
+ind$effect_type         <- factor(ind$effect_type,         levels = EFFECT_LEVELS)
+agg$pesticide_type      <- factor(agg$pesticide_type,      levels = P_TYPE_LEVELS)
+agg$effect_type         <- factor(agg$effect_type,         levels = EFFECT_LEVELS)
+rug_df$pesticide_type   <- factor(rug_df$pesticide_type,   levels = P_TYPE_LEVELS)
+rug_df$effect_type      <- factor(rug_df$effect_type,      levels = EFFECT_LEVELS)
+
+endpoints <- sort(unique(agg$endpoint))
+n_pages   <- ceiling(length(endpoints) / ENDPOINTS_PER_PAGE)
+
+for (pg in seq_len(n_pages)) {
+  eps <- endpoints[((pg - 1L) * ENDPOINTS_PER_PAGE + 1L):min(pg * ENDPOINTS_PER_PAGE, length(endpoints))]
+
+  ind_pg <- ind    |> dplyr::filter(endpoint %in% eps)
+  agg_pg <- agg    |> dplyr::filter(endpoint %in% eps)
+  rug_pg <- rug_df |> dplyr::filter(endpoint %in% eps)
+
+  p <- build_ice_plot(ind_pg, agg_pg, rug_pg) +
+    labs(caption = caption_text)
+
+  base <- file.path(PLOT_DIR, sprintf("ice_ensemble_class%s_page%02d", TARGET_CLASS, pg))
+  h_mm <- 60 * length(eps) + 45
+  ggsave(paste0(base, ".pdf"), p, width = 180, height = h_mm, units = "mm")
+  ggsave(paste0(base, ".png"), p, width = 180, height = h_mm,
+         units = "mm", dpi = DPI, bg = "white")
+  cat(sprintf("Page %d/%d: endpoints %s\n", pg, n_pages, paste(eps, collapse = ", ")))
+}
+
+write.csv(
+  group_meta,
+  file.path(PLOT_DIR, sprintf("ice_ensemble_class%s_group_counts.csv", TARGET_CLASS)),
+  row.names = FALSE
+)
+
+cat(sprintf("Done: %d page(s) written to %s (class %s = %s)\n",
+            n_pages, PLOT_DIR, TARGET_CLASS, CLASS_LABELS[TARGET_CLASS]))
