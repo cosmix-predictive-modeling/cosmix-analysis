@@ -1,0 +1,41 @@
+"row_facet","pesticide_type","effect_type","n_obs","n_pesticides","n_references"
+"Arthropod invertebrates","herbicide","direct",236,21,40
+"Arthropod invertebrates","herbicide","indirect",226,21,40
+"Arthropod invertebrates","fungicide","direct",176,14,20
+"Arthropod invertebrates","fungicide","indirect",176,14,20
+"Arthropod invertebrates","insecticide","direct",658,37,102
+"Arthropod invertebrates","insecticide","indirect",652,37,102
+"Decomposition","fungicide","direct",52,8,12
+"Decomposition","fungicide","indirect",52,8,12
+"Decomposition","insecticide","direct",8,1,3
+"Decomposition","insecticide","indirect",8,1,3
+"Invertebrate community","herbicide","direct",42,7,10
+"Invertebrate community","fungicide","direct",124,11,14
+"Invertebrate community","insecticide","direct",192,17,35
+"Metabolism","herbicide","direct",531,29,60
+"Metabolism","herbicide","indirect",531,29,60
+"Metabolism","fungicide","direct",232,16,26
+"Metabolism","fungicide","indirect",232,16,26
+"Metabolism","insecticide","direct",564,32,75
+"Metabolism","insecticide","indirect",564,32,75
+"Non-arthropod invertebrates","herbicide","direct",170,16,30
+"Non-arthropod invertebrates","herbicide","indirect",164,15,29
+"Non-arthropod invertebrates","fungicide","direct",177,14,19
+"Non-arthropod invertebrates","fungicide","indirect",178,14,19
+"Non-arthropod invertebrates","insecticide","direct",512,33,81
+"Non-arthropod invertebrates","insecticide","indirect",512,33,81
+"Primary producer community","herbicide","direct",57,10,13
+"Primary producer community","fungicide","direct",50,8,9
+"Primary producer community","insecticide","direct",34,7,10
+"Primary producers","herbicide","direct",483,33,75
+"Primary producers","herbicide","indirect",465,33,74
+"Primary producers","fungicide","direct",215,15,21
+"Primary producers","fungicide","indirect",209,15,21
+"Primary producers","insecticide","direct",421,27,61
+"Primary producers","insecticide","indirect",420,27,61
+"Vertebrates","herbicide","direct",31,7,10
+"Vertebrates","herbicide","indirect",31,7,10
+"Vertebrates","fungicide","direct",6,3,3
+"Vertebrates","fungicide","indirect",6,3,3
+"Vertebrates","insecticide","direct",123,19,31
+"Vertebrates","insecticide","indirect",123,19,31

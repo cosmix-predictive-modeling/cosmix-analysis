@@ -3,5 +3,4 @@
 .RData
 .Ruserdata
 catboost_info/
-exports/
 .posit/assistant
