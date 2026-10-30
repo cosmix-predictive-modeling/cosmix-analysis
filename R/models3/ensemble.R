@@ -20,6 +20,10 @@
 library(torch)
 library(coro)
 library(ranger)
+# Needed for S3 dispatch of predict.cv.glmnet (the package is not attached by
+# cosmix$models$glmnet$train, and predict() on the cv.glmnet object fails
+# without the registered method).
+library(glmnet)
 
 y_col  <- "effect_class"
 x_cols <- setdiff(colnames(cosmix$data_train), y_col)
@@ -29,11 +33,38 @@ data_test  <- cosmix$data_test
 y_levels   <- c("0", "1", "2")
 
 
-# ── 1) Load the base models ───────────────────────────────────────────────────
+# ── 0) Reuse the serialized ensemble if it exists ────────────────────────────
+# If the serialized ensemble is on disk, everything expensive (loading the base
+# models, the nnet re-training and the glmnet refit) is skipped and the objects
+# needed by the rest of the analysis are restored from the RDS. The prediction
+# helpers below are rebuilt on top of the restored objects (cheap, no training).
 
-# CatBoost: native model file + fit RDS (holds the CV diagnostics)
-catboost_fit <- readRDS("exports/catboost_fit_20261007.rds")
-catboost_mod <- catboost::catboost.load_model("exports/catboost_20261007")
+ENSEMBLE_FILE   <- "exports/ensemble_20261021.rds"
+ensemble_loaded <- file.exists(ENSEMBLE_FILE)
+
+if (ensemble_loaded) {
+  message("Loading serialized ensemble: ", ENSEMBLE_FILE)
+  ensemble     <- readRDS(ENSEMBLE_FILE)
+  w            <- ensemble$weights
+  tau          <- ensemble$tau
+  scores       <- ensemble$scores
+  catboost_fit <- ensemble$base$catboost$fit
+  catboost_mod <- ensemble$base$catboost$mod
+  rf_fit       <- ensemble$base$rf
+  knn_mod      <- ensemble$base$knn
+  nnet_net     <- ensemble$base$nnet$net
+  nnet_meta    <- ensemble$base$nnet$meta
+  glmnet_mod   <- ensemble$base$glmnet
+}
+
+
+# ── 1) Load the base models (skipped when reusing the serialized ensemble) ───
+
+if (!ensemble_loaded) {
+  # CatBoost: native model file + fit RDS (holds the CV diagnostics)
+  catboost_fit <- readRDS("exports/catboost_fit_20261007.rds")
+  catboost_mod <- catboost::catboost.load_model("exports/catboost_20261007")
+}
 
 catboost_train_df <- cosmix$models$catboost$prepare_data(
   df     = data_train,
@@ -54,14 +85,14 @@ proba_catboost <- function(df) {
 }
 
 # Random forest
-rf_fit <- readRDS("exports/rf_fit_20261019.rds")
+if (!ensemble_loaded) rf_fit <- readRDS("exports/rf_fit_20261019.rds")
 proba_rf <- function(df) {
   p <- cosmix$models$rf$predict_proba_rf(rf_fit, df)
   p[, y_levels, drop = FALSE]
 }
 
 # Gower kNN
-knn_mod <- readRDS("exports/knn_20261006.rds")
+if (!ensemble_loaded) knn_mod <- readRDS("exports/knn_20261006.rds")
 proba_knn <- function(df) {
   p <- cosmix$models$knn_gower$predict_proba_knn_gower(knn_mod, df)
   p[, y_levels, drop = FALSE]
@@ -73,7 +104,9 @@ proba_knn <- function(df) {
 # serialized weights, re-estimate the network exactly as the "Rerun" section
 # of models3/nnet.R does: best HP from CV, fresh seeds 840, same train_dl and
 # training loop. Deterministic, so it reproduces the intended final model.
-nnet_meta <- readRDS("exports/nnet_20261007.rds")
+# (Skipped entirely when the serialized ensemble is loaded: the trained net is
+# restored from ensemble$base$nnet.)
+if (!ensemble_loaded) nnet_meta <- readRDS("exports/nnet_20261007.rds")
 
 cosmix_net <- nn_module(
   "CosmixNet",
@@ -132,6 +165,11 @@ nnet_prep <- function(df) {
 # ── Re-estimation of the nnet (identical to the "Rerun" section of
 #    models3/nnet.R): fresh seeds, best HP from the saved CV, same dataloader
 #    and training loop. The serialized .pt is not used.
+# NOTE: this is NOT conditional on ensemble_loaded. torch modules hold C++
+# external pointers that saveRDS cannot restore, so the net restored from the
+# serialized ensemble raises "external pointer is not valid" on prediction.
+# The re-estimation is deterministic (seeds 840), so it always reproduces the
+# intended final model.
 
 cosmix_ds <- dataset(
   initialize = function(d) {
@@ -186,6 +224,8 @@ for (epoch in seq_len(hp$epoch)) {
 }
 nnet_net$eval()
 
+if (ensemble_loaded) ensemble$base$nnet$net <- nnet_net
+
 proba_nnet <- function(df, batch_size = 512L) {
   inp <- nnet_prep(df)
   n   <- nrow(df)
@@ -205,7 +245,10 @@ proba_nnet <- function(df, batch_size = 512L) {
   out
 }
 
-# glmnet: retrain with the identical foldid (deterministic given the folds)
+# glmnet: retrain with the identical foldid (deterministic given the folds).
+# Only the refit is skipped when reusing the serialized ensemble; the model
+# matrix scaffolding (fml, X_train) is rebuilt either way so proba_glmnet
+# works in both branches.
 fml <- effect_class ~
   effect_type * endpoint * pesticide_type * paf_acute +
   effect_type * endpoint * pesticide_tmoa_group * paf_acute +
@@ -218,17 +261,18 @@ fml <- effect_class ~
   . +
   . ^ 2
 
-foldid <- cosmix$make_pesticide_folds(data_train, n_folds = 10)
-
 glmnet_X_train <- cosmix$models$glmnet$create_model_matrix(fml, data_train) |>
   cosmix$models$glmnet$impute_na_columns()
 
+if (!ensemble_loaded) {
+foldid <- cosmix$make_pesticide_folds(data_train, n_folds = 10)
 glmnet_mod <- cosmix$models$glmnet$train(
   X = glmnet_X_train,
   y = data_train$effect_class,
   foldid = foldid,
   standardize = FALSE
 )
+}
 
 glmnet_mat <- function(df) {
   cosmix$models$glmnet$create_model_matrix(fml, df, template = glmnet_X_train) |>
@@ -320,6 +364,9 @@ cat(sprintf("tau = %.4f\n", tau))
 
 
 # ── 4) The ensemble as a predictive model ────────────────────────────────────
+# (Skipped when the serialized ensemble was loaded: it is already in `ensemble`.)
+
+if (!ensemble_loaded) {
 
 ensemble <- list(
   members    = names(base_probas),
@@ -344,6 +391,8 @@ ensemble <- list(
     factor(y_levels[max.col(p, ties.method = "first")], levels = y_levels)
   }
 )
+
+}
 
 # ── 5) Evaluation: identical procedure to the individual models ──────────────
 # The test set is used from here on, and only here.
@@ -464,7 +513,7 @@ print(comparison, row.names = FALSE, digits = 4)
 # via catboost.restore_handle if needed (the native model file is also kept
 # in exports/catboost_20261007).
 
-saveRDS(ensemble, "exports/ensemble_20261021.rds")
+if (!ensemble_loaded) saveRDS(ensemble, "exports/ensemble_20261021.rds")
 
 
 # ── 8) Permutation importance ────────────────────────────────────────────────
