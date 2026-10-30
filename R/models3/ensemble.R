@@ -851,3 +851,128 @@ write.csv(
 
 cat(sprintf("Done: %d page(s) written to %s (class %s = %s)\n",
             n_pages, PLOT_DIR, TARGET_CLASS, CLASS_LABELS[TARGET_CLASS]))
+
+
+# ── 10) Imidacloprid study case 
+
+library(dplyr)
+library(ggplot2)
+
+imidacloprid_data <- data_train |>
+  filter(pesticide == "imidacloprid") |>
+  slice(1) |>  # Verified that this is representative
+  select(-c(paf_acute, endpoint, endpoint_group, effect_class, effect_type)) |> 
+  cross_join( unique(select(data_train, endpoint, endpoint_group)) ) |> 
+  cross_join(tibble(paf_acute = seq(from = 0, to = 1, by = 0.01))) |>
+  # The models need effect_type; imidacloprid is predicted under both
+  # direct and indirect exposure. effect_class is a 3-level dummy (only
+  # consumed by prepare_data, never by the predictors).
+  mutate(effect_class = factor("0", levels = y_levels)) |>
+  cross_join(tibble(effect_type = c("direct", "indirect")))
+
+# catboost's proba helper labels columns with levels(prepared$y), which breaks
+# with the constant dummy (a single level); replicate it with fixed names.
+proba_catboost_sc <- function(df) {
+  prepared <- cosmix$models$catboost$prepare_data(
+    df, y_col, x_cols, factor_levels = catboost_factor_levels
+  )
+  pool <- cosmix$models$catboost$make_pool(prepared[, x_cols], prepared$y)
+  probs <- as.matrix(catboost::catboost.predict(catboost_mod, pool, prediction_type = "Probability"))
+  colnames(probs) <- y_levels
+  probs
+}
+
+member_P_imi <- list(
+  catboost = proba_catboost_sc(imidacloprid_data),
+  rf       = proba_rf(imidacloprid_data),
+  knn      = proba_knn(imidacloprid_data),
+  nnet     = proba_nnet(imidacloprid_data),
+  glmnet   = proba_glmnet(imidacloprid_data)
+)
+
+P_imi <- Reduce(`+`, Map(`*`, member_P_imi, w[names(member_P_imi)]))
+P_imi <- P_imi / rowSums(P_imi)
+
+imi_results <- imidacloprid_data |>
+  select(-effect_class) |>
+  mutate(
+    p_class0        = P_imi[, "0"],
+    p_class1        = P_imi[, "1"],
+    p_effect        = P_imi[, "2"],
+    predicted_class = y_levels[max.col(P_imi, ties.method = "first")]
+  )
+
+library(writexl)
+write_xlsx(imi_results, "exports/imidacloprid_case_study_predictions.xlsx")
+
+# ── 10b) Publication-ready plots of the imidacloprid case study ──────────────
+
+# A) Dose-response curves: p_effect vs acute PAF per endpoint, by effect type
+p_curves <- imi_results |>
+  ggplot(aes(paf_acute, p_effect, colour = endpoint)) +
+  geom_line(linewidth = 0.5) +
+  facet_wrap(~ effect_type, nrow = 1) +
+  scale_x_continuous(labels = scales::percent,
+                     expand = expansion(mult = c(0, 0.05))) +
+  scale_y_continuous(limits = c(0, 1), expand = expansion(mult = c(0, 0.02))) +
+  scale_colour_viridis_d(option = "turbo") +
+  labs(
+    title = "Imidacloprid: predicted probability of effect across acute PAF",
+    subtitle = paste0(
+      "Ensemble prediction over the synthetic scenario grid (",
+      nrow(imidacloprid_data) / 2, " scenarios \u00d7 2 effect types)"
+    ),
+    x = "Acute PAF",
+    y = "P(effect | exposure)",
+    colour = "Endpoint",
+    tag = "A"
+  ) +
+  theme_minimal(base_size = 11) +
+  theme(
+    plot.title = element_text(face = "bold"),
+    plot.subtitle = element_text(colour = "grey30", margin = margin(b = 10)),
+    strip.text = element_text(face = "bold"),
+    legend.position = "bottom",
+    legend.title.position = "top",
+    legend.key.height = unit(3, "mm"),
+    panel.grid.minor = element_blank()
+  )
+
+# B) Horizontal bars at PAF = 0.50, endpoints ordered by max p_effect
+p_bars <- imi_results |>
+  filter(paf_acute == 0.50) |>
+  mutate(endpoint = reorder(endpoint, p_effect, FUN = max)) |>
+  ggplot(aes(p_effect, endpoint, fill = effect_type)) +
+  geom_col(position = "dodge", width = 0.7) +
+  scale_x_continuous(limits = c(0, 1), labels = scales::percent,
+                     expand = expansion(mult = c(0, 0.05))) +
+  scale_fill_manual(values = c(direct = "#E15759", indirect = "#4E79A7")) +
+  labs(
+    title = "Imidacloprid: predicted probability of effect by endpoint",
+    subtitle = "Ensemble prediction at acute PAF = 0.50, direct vs indirect exposure",
+    x = "P(effect | exposure)",
+    y = NULL,
+    fill = "Effect type",
+    tag = "B"
+  ) +
+  theme_minimal(base_size = 11) +
+  theme(
+    plot.title = element_text(face = "bold"),
+    plot.subtitle = element_text(colour = "grey30", margin = margin(b = 10)),
+    legend.position = "top",
+    legend.justification = "left",
+    panel.grid.minor = element_blank(),
+    panel.grid.major.y = element_blank()
+  )
+
+p_curves
+p_bars
+
+ggsave("figures/imidacloprid_case_study_curves.png", p_curves,
+       width = 180, height = 90, units = "mm", dpi = 300, bg = "white")
+ggsave("figures/imidacloprid_case_study_curves.pdf", p_curves,
+       width = 180, height = 90, units = "mm")
+ggsave("figures/imidacloprid_case_study_bars.png", p_bars,
+       width = 180, height = 130, units = "mm", dpi = 300, bg = "white")
+ggsave("figures/imidacloprid_case_study_bars.pdf", p_bars,
+       width = 180, height = 130, units = "mm")
