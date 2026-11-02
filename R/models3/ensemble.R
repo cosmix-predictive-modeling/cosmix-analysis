@@ -976,3 +976,28 @@ ggsave("figures/imidacloprid_case_study_bars.png", p_bars,
        width = 180, height = 130, units = "mm", dpi = 300, bg = "white")
 ggsave("figures/imidacloprid_case_study_bars.pdf", p_bars,
        width = 180, height = 130, units = "mm")
+
+
+# ── 11) Test accuracy breakdown by endpoint ─────────────────────────────────
+# Ensemble accuracy (3-class) on the test set, per endpoint that composes the
+# test set, with the number of observations used to estimate each accuracy.
+
+pred_te <- ensemble$predict(data_test)
+acc3 <- tapply(pred_te == data_test$effect_class, data_test$endpoint, mean)
+# Binary accuracy: "effect" (class 2) vs everything else, threshold 0.5 on p_2.
+P_te  <- ensemble$predict_proba(data_test)
+pb    <- ifelse(P_te[, "2"] > 0.5, "1", "0")
+yb    <- ifelse(as.character(data_test$effect_class) == "2", "1", "0")
+acc2  <- tapply(pb == yb, data_test$endpoint, mean)
+endpoint_breakdown <- data.frame(
+  endpoint        = names(acc3),
+  n_obs           = as.integer(table(as.character(data_test$endpoint))[names(acc3)]),
+  accuracy_3class = as.numeric(acc3),
+  accuracy_2class = as.numeric(acc2)
+)
+endpoint_breakdown <- endpoint_breakdown[order(-endpoint_breakdown$accuracy_2class), ]
+print(endpoint_breakdown, row.names = FALSE, digits = 3)
+cat(sprintf("Overall test accuracy: 3-class %.3f, 2-class %.3f (n = %d)\n",
+            mean(pred_te == data_test$effect_class), mean(pb == yb), nrow(data_test)))
+cat(sprintf("Overall test accuracy: %.3f (n = %d)\n",
+            mean(pred_te == data_test$effect_class), nrow(data_test)))
