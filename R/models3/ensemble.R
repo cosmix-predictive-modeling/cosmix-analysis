@@ -999,5 +999,51 @@ endpoint_breakdown <- endpoint_breakdown[order(-endpoint_breakdown$accuracy_2cla
 print(endpoint_breakdown, row.names = FALSE, digits = 3)
 cat(sprintf("Overall test accuracy: 3-class %.3f, 2-class %.3f (n = %d)\n",
             mean(pred_te == data_test$effect_class), mean(pb == yb), nrow(data_test)))
-cat(sprintf("Overall test accuracy: %.3f (n = %d)\n",
-            mean(pred_te == data_test$effect_class), nrow(data_test)))
+
+
+# ── 12) Deep dive: indirect effect (binary framework) ───────────────────────
+# Confusion matrix (effect = class 2 vs no/slight effect, threshold 0.5 on
+# p_2), accuracy, and binary cross-entropy on the indirect-exposure test
+# observations. Baselines: majority class (accuracy) and the prevalence model
+# (constant p_effect = observed prevalence, the usual reference for BCE).
+
+idx_indirect <- which(!idx_direct)
+yb_ind <- yb[idx_indirect]
+pb_ind <- pb[idx_indirect]
+p2_ind <- P_te[idx_indirect, "2"]
+
+tp_ind <- sum(pb_ind == "1" & yb_ind == "1")
+fp_ind <- sum(pb_ind == "1" & yb_ind == "0")
+tn_ind <- sum(pb_ind == "0" & yb_ind == "0")
+fn_ind <- sum(pb_ind == "0" & yb_ind == "1")
+n_ind  <- length(yb_ind)
+
+acc_ind     <- (tp_ind + tn_ind) / n_ind
+sens_ind    <- tp_ind / (tp_ind + fn_ind)
+spec_ind    <- tn_ind / (tn_ind + fp_ind)
+prec_ind    <- if (tp_ind + fp_ind > 0) tp_ind / (tp_ind + fp_ind) else NA_real_
+prevalence  <- mean(yb_ind == "1")
+yb_num      <- as.numeric(yb_ind)
+bce_ind     <- -mean(yb_num * log(pmin(pmax(p2_ind, eps), 1)) +
+                     (1 - yb_num) * log(pmin(pmax(1 - p2_ind, eps), 1)))
+bce_baseline <- -(prevalence * log(prevalence) +
+                  (1 - prevalence) * log(1 - prevalence))
+
+cat(sprintf(
+  "Indirect test subset: n = %d, prevalence of effect = %.3f\n", n_ind, prevalence))
+cat(sprintf(
+  "TP = %d, FP = %d, TN = %d, FN = %d\n", tp_ind, fp_ind, tn_ind, fn_ind))
+cat(sprintf(
+  "Accuracy = %.3f, sensitivity = %.3f, specificity = %.3f, precision = %.3f\n",
+  acc_ind, sens_ind, spec_ind, prec_ind))
+cat(sprintf(
+  "BCE (nats) = %.3f, baseline BCE (prevalence model, nats) = %.3f\n",
+  bce_ind, bce_baseline))
+cat(sprintf(
+  "Baseline accuracy (majority class) = %.3f\n",
+  max(prevalence, 1 - prevalence)))
+# AUC without pROC: Mann-Whitney U / (n1 * n0)
+r <- rank(p2_ind)
+n1 <- sum(yb_num == 1); n0 <- sum(yb_num == 0)
+auc_ind <- (sum(r[yb_num == 1]) - n1 * (n1 + 1) / 2) / (n1 * n0)
+cat(sprintf("AUC (indirect subset) = %.3f\n", auc_ind))
