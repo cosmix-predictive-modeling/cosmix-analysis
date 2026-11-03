@@ -600,7 +600,7 @@ ggsave("figures/ensemble_permutation_importance.pdf", p_perm,
 # Same pipeline as R/plots/ice_catboost_predictions.R + ice_catboost_plots.R,
 # with the ensemble as the predictor. For every observation in the pooled
 # train+test reference set, class probabilities are predicted while varying
-# the acute PAF (paf_acute, min-max scaled to the training range) over a
+# the acute PAF (paf_acute, itself a fraction bounded in [0, 1]) over a
 # common grid in [0, 1]; all other predictors are held at their observed
 # values. Output: exports/ice_ensemble_predictions_<STAMP>.rds and faceted
 # figures in exports/ice_figures_ensemble.
@@ -764,6 +764,8 @@ build_ice_plot <- function(data_ind, data_agg, data_rug,
       data = data_rug, aes(x = paf_observed, color = effect_type),
       sides = "b", alpha = 0.15, length = unit(0.01, "npc"), show.legend = FALSE
     ) +
+    geom_hline(yintercept = 0.5, linetype = "dashed", colour = "grey40",
+               linewidth = 0.4) +
     facet_grid(endpoint ~ pesticide_type) +
     scale_y_continuous(limits = c(0, 1)) +
     scale_color_manual(values = EFFECT_COLORS) +
@@ -772,7 +774,7 @@ build_ice_plot <- function(data_ind, data_agg, data_rug,
       title    = sprintf("Ensemble ICE curves: predicted probability of '%s' vs acute PAF",
                          CLASS_LABELS[TARGET_CLASS]),
       subtitle = "Thin lines: individual scenarios. Thick lines: unweighted mean over observed scenarios.",
-      x = "Acute PAF (scaled)", y = "Predicted probability",
+      x = "Acute PAF", y = "Predicted probability",
       color = "Effect type", fill = "Effect type"
     ) +
     theme_minimal(base_size = 11) +
@@ -1047,3 +1049,43 @@ r <- rank(p2_ind)
 n1 <- sum(yb_num == 1); n0 <- sum(yb_num == 0)
 auc_ind <- (sum(r[yb_num == 1]) - n1 * (n1 + 1) / 2) / (n1 * n0)
 cat(sprintf("AUC (indirect subset) = %.3f\n", auc_ind))
+
+
+# ── 13) Effect thresholds from the mean ICE curves ──────────────────────────
+# Threshold for each endpoint x effect type: the acute PAF at which
+# the mean ICE curve (equal weight per observation) first reaches a predicted
+# probability of effect of 0.5, linearly interpolated within the crossing grid
+# interval. "n.r." (NA) if the mean curve never reaches 0.5 over the PAF range.
+
+if (!exists("ice")) ice <- readRDS(ICE_OUT)
+
+ice_thr <- ice |>
+  dplyr::filter(valid) |>
+  group_by(endpoint, effect_type, paf_grid) |>
+  summarise(prob = mean(p_2), .groups = "drop") |>
+  arrange(endpoint, effect_type, paf_grid) |>
+  group_by(endpoint, effect_type) |>
+  summarise(
+    threshold = {
+      p <- prob; g <- paf_grid
+      hit <- which(p >= 0.5 & dplyr::lag(p) < 0.5)
+      if (length(hit) == 0) NA_real_ else {
+        k <- hit[1]
+        g[k - 1] + (0.5 - p[k - 1]) / (p[k] - p[k - 1]) * (g[k] - g[k - 1])
+      }
+    },
+    max_prob = max(prob),
+    .groups = "drop"
+  )
+
+ice_thresholds <- ice_thr |>
+  select(endpoint, effect_type, threshold, max_prob) |>
+  tidyr::pivot_wider(
+    names_from = effect_type,
+    values_from = c(threshold, max_prob)
+  ) |>
+  arrange(endpoint)
+print(ice_thresholds, n = Inf)
+write.csv(ice_thresholds,
+          file.path(PLOT_DIR, "ice_ensemble_effect_thresholds.csv"),
+          row.names = FALSE)
