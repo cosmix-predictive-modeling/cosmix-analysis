@@ -1,44 +1,48 @@
-fml <- effect_class ~ 
-  effect_type * endpoint * pesticide_type * paf_acute + 
+# ── Data preparation ──────────────────────────────────────────────────────────
+
+fml <- effect_class ~
+  effect_type * endpoint * pesticide_type * paf_acute +
   effect_type * endpoint * pesticide_tmoa_group * paf_acute +
-  effect_type * endpoint * pesticide_tmoa * paf_acute + 
+  effect_type * endpoint * pesticide_tmoa * paf_acute +
   effect_type * endpoint * pesticide * paf_acute +
-  effect_type * endpoint_group * pesticide_type * paf_acute + 
+  effect_type * endpoint_group * pesticide_type * paf_acute +
   effect_type * endpoint_group * pesticide_tmoa_group * paf_acute +
-  effect_type * endpoint_group * pesticide_tmoa * paf_acute + 
+  effect_type * endpoint_group * pesticide_tmoa * paf_acute +
   effect_type * endpoint_group * pesticide * paf_acute +
   . +
   . ^ 2
 
 X_train <- cosmix$data_train |>
-  cosmix $ models $ lasso $ create_model_matrix(formula = fml, data = _) |>  
-  cosmix $ models $ lasso $ impute_na_columns ()
-y_train <- cosmix $ data_train $ effect_class
+  cosmix$models$lasso$create_model_matrix(formula = fml, data = _) |>
+  cosmix$models$lasso$impute_na_columns()
+y_train <- cosmix$data_train$effect_class
 
 X_test <- cosmix$data_test |>
-  cosmix $ models $ lasso $ create_model_matrix(fml, data = _, template = X_train) |>
-  cosmix $ models $ lasso $ impute_na_columns(X_train = X_train)
-y_test <- cosmix $ data_test $ effect_class
-foldid <- cosmix $ make_pesticide_folds(cosmix $ data_train)
+  cosmix$models$lasso$create_model_matrix(fml, data = _, template = X_train) |>
+  cosmix$models$lasso$impute_na_columns(X_train = X_train)
+y_test <- cosmix$data_test$effect_class
+foldid <- cosmix$make_pesticide_folds(cosmix$data_train)
 
-mod <- cosmix $ models $ lasso $ train(X = X_train, y = y_train, foldid = foldid, standardize = FALSE)
+# ── Model fit ─────────────────────────────────────────────────────────────────
+
+mod <- cosmix$models$lasso$train(X = X_train, y = y_train, foldid = foldid, standardize = FALSE)
 
 plot(mod)
 
-# ── Evaluation
-probs_train <- cosmix $ models $ lasso $ predict_proba(mod, X_train, "lambda.1se")
-probs_test  <- cosmix $ models $ lasso $ predict_proba(mod, X_test,  "lambda.1se")
+# ── Evaluation ────────────────────────────────────────────────────────────────
+
+probs_train <- cosmix$models$lasso$predict_proba(mod, X_train, "lambda.1se")
+probs_test  <- cosmix$models$lasso$predict_proba(mod, X_test,  "lambda.1se")
 
 # In-sample (overfitting check) and test report: all metrics + both confusion
 # matrices (ternary and binary).
-cosmix $ evaluation $ evaluate_predictions(probs_train, y_train)
-cosmix $ evaluation $ evaluate_predictions(probs_test,  y_test)
+cosmix$evaluation$evaluate_predictions(probs_train, y_train)
+cosmix$evaluation$evaluate_predictions(probs_test,  y_test)
 
 # Direct vs indirect effects
 idx_direct <- cosmix$data_test$effect_type == "direct"
 cosmix$evaluation$evaluate_predictions(probs_test[idx_direct, ],   y_test[idx_direct])
-cosmix$evaluation$evaluate_predictions(probs_test[!idx_direct, ], y_test[!idx_direct])
-
+cosmix$evaluation$evaluate_predictions(probs_test[!idx_direct, ],  y_test[!idx_direct])
 
 # ── Non-zero Lasso coefficients ───────────────────────────────────────────────
 
@@ -47,13 +51,13 @@ coef_tidy <- function(mod, s) {
   # coef() on cv.lasso returns a list of sparse matrices (one per class)
   # for multinomial, or a single matrix for binomial.
   if (!is.list(coef_list)) coef_list <- list(coef_list)
-  
+
   purrr::map(names(coef_list), \(cls) {
     mat <- coef_list[[cls]]
     tibble::tibble(
-      class  = cls,
-      term   = rownames(mat),
-      coef   = as.numeric(mat)
+      class = cls,
+      term  = rownames(mat),
+      coef  = as.numeric(mat)
     )
   }) |>
     purrr::list_rbind() |>
