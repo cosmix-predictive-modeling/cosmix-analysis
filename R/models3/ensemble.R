@@ -398,37 +398,19 @@ ensemble <- list(
 # The test set is used from here on, and only here.
 
 probs <- ensemble$predict_proba(data_test)
-preds <- ensemble$predict(data_test)
 y     <- data_test$effect_class
 
-# 3-class
-mean(preds == y)
-caret::confusionMatrix(preds, factor(y, levels = y_levels))
-
-# Binary (effect vs no-effect) + cross-entropy in bits
-p2 <- probs[, "2"]
-mean(ifelse(p2 > 0.5, "1", "0") == ifelse(as.character(y) == "2", "1", "0"))
-cosmix$models$binary$binary_confusion_matrix(y, p2)
-cosmix$models$binary$binary_cross_entropy(y, p2) / log(2)
-# Multiclass cross-entropy in bits (same convention as the models' helpers)
-eps <- 1e-15
-pclip <- pmin(pmax(probs[cbind(seq_along(y), match(as.character(y), y_levels))], eps), 1)
--mean(log(pclip)) / log(2)
+# Full report: all metrics (ternary + binary) and both confusion matrices
+cosmix$evaluation$evaluate_predictions(probs, y)
 
 idx_seen   <- cosmix$test_seen_idx
 idx_unseen <- cosmix$test_unseen_idx
-
-mean(ifelse(p2[idx_seen]   > 0.5, "1", "0") == ifelse(as.character(y[idx_seen])   == "2", "1", "0"))
-mean(ifelse(p2[idx_unseen] > 0.5, "1", "0") == ifelse(as.character(y[idx_unseen]) == "2", "1", "0"))
-cosmix$models$binary$binary_cross_entropy(y[idx_seen],   p2[idx_seen])   / log(2)
-cosmix$models$binary$binary_cross_entropy(y[idx_unseen], p2[idx_unseen]) / log(2)
-
-# Direct vs indirect effects
 idx_direct <- data_test$effect_type == "direct"
-mean(ifelse(p2[idx_direct]  > 0.5, "1", "0") == ifelse(as.character(y[idx_direct])  == "2", "1", "0"))
-mean(ifelse(p2[!idx_direct] > 0.5, "1", "0") == ifelse(as.character(y[!idx_direct]) == "2", "1", "0"))
-cosmix$models$binary$binary_cross_entropy(y[idx_direct],  p2[idx_direct])  / log(2)
-cosmix$models$binary$binary_cross_entropy(y[!idx_direct], p2[!idx_direct]) / log(2)
+
+cosmix$evaluation$evaluate_predictions(probs[idx_seen, ],   y[idx_seen])
+cosmix$evaluation$evaluate_predictions(probs[idx_unseen, ], y[idx_unseen])
+cosmix$evaluation$evaluate_predictions(probs[idx_direct, ],  y[idx_direct])
+cosmix$evaluation$evaluate_predictions(probs[!idx_direct, ], y[!idx_direct])
 
 # ── 6) Side-by-side comparison with the individual models ────────────────────
 # Same metrics, computed from the same probability matrices. Each model is
@@ -437,23 +419,9 @@ cosmix$models$binary$binary_cross_entropy(y[!idx_direct], p2[!idx_direct]) / log
 # when P(class 2) > 0.5 — the project's binarize convention).
 
 metrics_from_probs <- function(P, df) {
-  y_i <- df$effect_class
-  pred <- factor(y_levels[max.col(P, ties.method = "first")], levels = y_levels)
-  p2i  <- P[, "2"]
-  yb   <- ifelse(as.character(y_i) == "2", "1", "0")
-  pb   <- ifelse(p2i > 0.5, "1", "0")
-  tp <- sum(pb == "1" & yb == "1")
-  fp <- sum(pb == "1" & yb == "0")
-  fn <- sum(pb == "0" & yb == "1")
-  c(
-    acc_3class = mean(pred == y_i),
-    acc_binary = mean(pb == yb),
-    precision  = if (tp + fp > 0) tp / (tp + fp) else NA_real_,
-    recall     = if (tp + fn > 0) tp / (tp + fn) else NA_real_,
-    ce_bits    = cosmix$models$binary$binary_cross_entropy(y_i, p2i) / log(2),
-    ce_mc_bits = -mean(log(pmin(pmax(
-      P[cbind(seq_along(y_i), match(as.character(y_i), y_levels))], eps), 1))) / log(2)
-  )
+  ev <- cosmix$evaluation$evaluate_predictions(P, df$effect_class)
+  ev$metrics[c("acc_3class", "acc_binary", "precision", "recall",
+               "ce_binary_bits", "ce_multiclass_bits")]
 }
 
 eval_model <- function(label, proba_fn) {
@@ -461,11 +429,9 @@ eval_model <- function(label, proba_fn) {
   m_te <- metrics_from_probs(proba_fn(data_test),  data_test)
 
   P_te  <- proba_fn(data_test)
-  p2i   <- P_te[, "2"]
   sub_acc <- function(idx) {
-    yb <- ifelse(as.character(y[idx]) == "2", "1", "0")
-    pb <- ifelse(p2i[idx] > 0.5, "1", "0")
-    mean(pb == yb)
+    cosmix$evaluation$evaluate_predictions(
+      P_te[idx, , drop = FALSE], y[idx])$metrics[["acc_binary"]]
   }
   data.frame(
     model         = label,
@@ -479,8 +445,8 @@ eval_model <- function(label, proba_fn) {
     acc_unseen       = sub_acc(idx_unseen),
     acc_direct       = sub_acc(idx_direct),
     acc_indirect     = sub_acc(!idx_direct),
-    test_ce_bits     = m_te[["ce_bits"]],
-    test_ce_mc_bits  = m_te[["ce_mc_bits"]]
+    test_ce_bits     = m_te[["ce_binary_bits"]],
+    test_ce_mc_bits  = m_te[["ce_multiclass_bits"]]
   )
 }
 
@@ -987,8 +953,7 @@ ggsave("figures/imidacloprid_case_study_bars.pdf", p_bars,
 pred_te <- ensemble$predict(data_test)
 acc3 <- tapply(pred_te == data_test$effect_class, data_test$endpoint, mean)
 # Binary accuracy: "effect" (class 2) vs everything else, threshold 0.5 on p_2.
-P_te  <- ensemble$predict_proba(data_test)
-pb    <- ifelse(P_te[, "2"] > 0.5, "1", "0")
+pb    <- ifelse(probs[, "2"] > 0.5, "1", "0")
 yb    <- ifelse(as.character(data_test$effect_class) == "2", "1", "0")
 acc2  <- tapply(pb == yb, data_test$endpoint, mean)
 endpoint_breakdown <- data.frame(
@@ -1004,51 +969,20 @@ cat(sprintf("Overall test accuracy: 3-class %.3f, 2-class %.3f (n = %d)\n",
 
 
 # ── 12) Deep dive: indirect effect (binary framework) ───────────────────────
-# Confusion matrix (effect = class 2 vs no/slight effect, threshold 0.5 on
-# p_2), accuracy, and binary cross-entropy on the indirect-exposure test
-# observations. Baselines: majority class (accuracy) and the prevalence model
-# (constant p_effect = observed prevalence, the usual reference for BCE).
+# Full evaluation of the indirect-exposure test observations. Baselines:
+# majority class (accuracy) and the prevalence model (constant p_effect =
+# observed prevalence, the usual reference for cross-entropy).
 
 idx_indirect <- which(!idx_direct)
-yb_ind <- yb[idx_indirect]
-pb_ind <- pb[idx_indirect]
-p2_ind <- P_te[idx_indirect, "2"]
+ev_ind <- cosmix$evaluation$evaluate_predictions(probs[idx_indirect, ], y[idx_indirect])
+ev_ind
 
-tp_ind <- sum(pb_ind == "1" & yb_ind == "1")
-fp_ind <- sum(pb_ind == "1" & yb_ind == "0")
-tn_ind <- sum(pb_ind == "0" & yb_ind == "0")
-fn_ind <- sum(pb_ind == "0" & yb_ind == "1")
-n_ind  <- length(yb_ind)
-
-acc_ind     <- (tp_ind + tn_ind) / n_ind
-sens_ind    <- tp_ind / (tp_ind + fn_ind)
-spec_ind    <- tn_ind / (tn_ind + fp_ind)
-prec_ind    <- if (tp_ind + fp_ind > 0) tp_ind / (tp_ind + fp_ind) else NA_real_
-prevalence  <- mean(yb_ind == "1")
-yb_num      <- as.numeric(yb_ind)
-bce_ind     <- -mean(yb_num * log(pmin(pmax(p2_ind, eps), 1)) +
-                     (1 - yb_num) * log(pmin(pmax(1 - p2_ind, eps), 1)))
-bce_baseline <- -(prevalence * log(prevalence) +
-                  (1 - prevalence) * log(1 - prevalence))
-
+prevalence       <- mean(as.character(y[idx_indirect]) == "2")
+bce_baseline_bits <- -(prevalence * log2(prevalence) +
+                       (1 - prevalence) * log2(1 - prevalence))
 cat(sprintf(
-  "Indirect test subset: n = %d, prevalence of effect = %.3f\n", n_ind, prevalence))
-cat(sprintf(
-  "TP = %d, FP = %d, TN = %d, FN = %d\n", tp_ind, fp_ind, tn_ind, fn_ind))
-cat(sprintf(
-  "Accuracy = %.3f, sensitivity = %.3f, specificity = %.3f, precision = %.3f\n",
-  acc_ind, sens_ind, spec_ind, prec_ind))
-cat(sprintf(
-  "BCE (nats) = %.3f, baseline BCE (prevalence model, nats) = %.3f\n",
-  bce_ind, bce_baseline))
-cat(sprintf(
-  "Baseline accuracy (majority class) = %.3f\n",
-  max(prevalence, 1 - prevalence)))
-# AUC without pROC: Mann-Whitney U / (n1 * n0)
-r <- rank(p2_ind)
-n1 <- sum(yb_num == 1); n0 <- sum(yb_num == 0)
-auc_ind <- (sum(r[yb_num == 1]) - n1 * (n1 + 1) / 2) / (n1 * n0)
-cat(sprintf("AUC (indirect subset) = %.3f\n", auc_ind))
+  "Baseline: majority-class accuracy = %.3f, prevalence-model CE = %.3f bits\n",
+  max(prevalence, 1 - prevalence), bce_baseline_bits))
 
 
 # ── 13) Effect thresholds from the mean ICE curves ──────────────────────────

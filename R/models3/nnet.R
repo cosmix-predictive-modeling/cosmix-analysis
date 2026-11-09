@@ -123,80 +123,34 @@ loss_fn <- nn_cross_entropy_loss()
 
 # ── Helpers ────────────────────────────────────────────────────────────────────
 
-# Binary problem: torch class 3 (= original class "2") vs. torch classes 1-2
-# (= original "0"/"1"). Predict binary 1 iff P(torch class 3) > 0.5; the same
-# probability is used for the binary cross-entropy in metrics_dl().
-accuracy_dl <- function(net, dl, binarize = FALSE) {
+# Class-probability matrix [N x 3] (columns "0", "1", "2") from a dataloader.
+# The dataloader must not shuffle, so rows align with the input data frame.
+proba_nnet <- function(net, dl) {
+  net$eval()
+  batches <- list()
+  with_no_grad({
+    loop(for (b in dl) {
+      batches[[length(batches) + 1L]] <-
+        as.matrix(nnf_softmax(net(b$pest_idx, b$X), dim = 2L))
+    })
+  })
+  P <- do.call(rbind, batches)
+  colnames(P) <- c("0", "1", "2")
+  P
+}
+
+# Training utility: 3-class accuracy of a dataloader (used inside the CV loops).
+accuracy_dl <- function(net, dl) {
   net$eval()
   correct <- total <- 0L
   with_no_grad({
     loop(for (b in dl) {
-      logits <- net(b$pest_idx, b$X)
-      y      <- b$y
-      if (binarize) {
-        p2   <- nnf_softmax(logits, dim = 2L)[, 3]
-        pred <- (p2 > 0.5)$to(dtype = torch_long())
-        y    <- (y == 3L)$to(dtype = torch_long())
-      } else {
-        pred <- logits$argmax(dim = 2L)
-      }
-      correct <- correct + as.integer((pred == y)$sum())
-      total   <- total   + y$size(1L)
+      pred <- net(b$pest_idx, b$X)$argmax(dim = 2L)
+      correct <- correct + as.integer((pred == b$y)$sum())
+      total   <- total   + b$y$size(1L)
     })
   })
   correct / total
-}
-
-metrics_dl <- function(net, dl, binarize = FALSE, eps = 1e-15) {
-  net$eval()
-
-  preds <- ys <- integer()
-  probs_binary <- numeric()
-
-  with_no_grad({
-    loop(for (b in dl) {
-
-      logits <- net(b$pest_idx, b$X)
-      pred   <- logits$argmax(dim = 2L)
-      y      <- b$y
-
-      if (binarize) {
-        # torch class 3 = original class "2" (effect)
-        # torch classes 1 + 2 = original "0"/"1" (merged)
-        p2   <- nnf_softmax(logits, dim = 2L)[, 3]
-        probs_binary <- c(probs_binary, as.numeric(p2))
-        pred <- (p2 > 0.5)$to(dtype = torch_long())
-        y    <- (y == 3L)$to(dtype = torch_long())
-      }
-
-      preds <- c(preds, as.integer(pred))
-      ys    <- c(ys,    as.integer(y))
-    })
-  })
-
-  classes <- sort(unique(c(ys, preds)))
-  cm <- table(
-    truth = factor(ys,    levels = classes),
-    pred  = factor(preds, levels = classes)
-  )
-
-  accuracy  <- sum(diag(cm)) / sum(cm)
-  precision <- diag(cm) / colSums(cm)
-  recall    <- diag(cm) / rowSums(cm)
-
-  out <- list(
-    confusion_matrix = cm,
-    accuracy  = accuracy,
-    precision = precision,
-    recall    = recall
-  )
-
-  if (binarize) {
-    p <- pmax(pmin(probs_binary, 1 - eps), eps)
-    out$cross_entropy <- -mean(ys * log(p) + (1 - ys) * log(1 - p))
-  }
-
-  out
 }
 
 
@@ -480,32 +434,19 @@ net <- cv_fit$net
 # ── Final evaluation ───────────────────────────────────────────────────────────
 # Test data is only touched here, after all training and HP selection is done.
 te      <- prep_inputs(cosmix$data_test, levels_list, pest_levels, num_means, sediment_mean)
-test_dl <- dataloader(cosmix_ds(te), batch_size = 512L)
+test_dl <- dataloader(cosmix_ds(te), batch_size = 512L)  # no shuffle: rows align
 
-cat("\n── Results ────────────────────────────────────────────────────────\n")
-cat("Train acc (3-class):", round(accuracy_dl(net, train_dl), 4), "\n")
-cat("Test  acc (3-class):", round(accuracy_dl(net, test_dl),  4), "\n")
-cat("Test  acc (binary): ", round(accuracy_dl(net, test_dl, binarize = TRUE), 4), "\n")
+probs_test <- proba_nnet(net, test_dl)
+y_test     <- cosmix$data_test$effect_class
 
-# Seen / unseen pesticides
-test_ds_seen   <- cosmix_ds(prep_inputs(
-  cosmix$data_test[cosmix$test_seen_idx, ],   levels_list, pest_levels, num_means, sediment_mean))
-test_ds_unseen <- cosmix_ds(prep_inputs(
-  cosmix$data_test[cosmix$test_unseen_idx, ], levels_list, pest_levels, num_means, sediment_mean))
-test_ds_direct <- cosmix_ds(prep_inputs(
-  cosmix$data_test[cosmix$data_test$effect_type == "direct", ],   levels_list, pest_levels, num_means, sediment_mean))
-test_ds_indirect <- cosmix_ds(prep_inputs(
-  cosmix$data_test[cosmix$data_test$effect_type == "indirect", ],   levels_list, pest_levels, num_means, sediment_mean))
+# Full report (all metrics + ternary and binary confusion matrices)
+cosmix$evaluation$evaluate_predictions(probs_test, y_test)
 
-
-
-cat("Test  acc (seen):   ", round(accuracy_dl(net, dataloader(test_ds_seen,   batch_size = 512L), binarize = TRUE), 4), "\n")
-cat("Test  acc (unseen): ", round(accuracy_dl(net, dataloader(test_ds_unseen, batch_size = 512L), binarize = TRUE), 4), "\n")
-cat("Test  acc (direct): ", round(accuracy_dl(net, dataloader(test_ds_direct, batch_size = 512L), binarize = TRUE), 4), "\n")
-cat("Test  acc (indirect): ", round(accuracy_dl(net, dataloader(test_ds_indirect, batch_size = 512L), binarize = TRUE), 4), "\n")
-m <- metrics_dl(net, test_dl, binarize = TRUE)
-m
-
+# Seen / unseen pesticides and direct / indirect effects (rows of probs_test
+# align with cosmix$data_test because the dataloader does not shuffle)
+idx_direct <- cosmix$data_test$effect_type == "direct"
+cosmix$evaluation$evaluate_predictions(probs_test[idx_direct, ],  y_test[idx_direct])
+cosmix$evaluation$evaluate_predictions(probs_test[!idx_direct, ], y_test[!idx_direct])
 
 # ── Save fit ─────────────────────────────────────────────────────────────────
 # Torch tensors cannot go through saveRDS, so the network is written with
@@ -534,20 +475,12 @@ saveRDS(
 
 # ── Restore fit (in a new session) ───────────────────────────────────────────
 # Run everything above the "Run" section first so the helpers (prep_inputs,
-# cosmix_ds, accuracy_dl, metrics_dl) and the data objects are defined, then:
+# cosmix_ds, proba_nnet) and the data objects are defined, then:
 #
   library(torch)
   library(coro)
 
-  net  <- torch_load("exports/nnet_20261007.pt")
-  net$eval()
   meta <- readRDS("exports/nnet_20261007.rds")
-
-  # Score data with the saved preprocessing constants, e.g. the test set:
-  te      <- prep_inputs(cosmix$data_test, meta$levels_list, meta$pest_levels,
-                         meta$num_means, meta$sediment_mean)
-  test_dl <- dataloader(cosmix_ds(te), batch_size = 512L)
-  accuracy_dl(net, test_dl, binarize = TRUE)
 
 
 

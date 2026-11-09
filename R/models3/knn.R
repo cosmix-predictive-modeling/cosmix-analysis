@@ -48,34 +48,25 @@ cat("k =", mod$k, "\n")
 kept <- sort(mod$weights_norm[mod$weights_norm > 0], decreasing = TRUE)
 print(round(kept, 4))
 
-# ── Evaluate ──────────────────────────────────────────────────────────────────
+# ── Evaluate (unified evaluation module) ──────────────────────────────────────
 
-# Training accuracy
-cosmix$models$knn_gower$accuracy(mod, data_train, data_train$effect_class)
+probs_train <- cosmix$models$knn_gower$predict_proba_knn_gower(mod, data_train)
+probs_test  <- cosmix$models$knn_gower$predict_proba_knn_gower(mod, data_test)
+y_train     <- data_train$effect_class
+y_test      <- data_test$effect_class
 
-# Test accuracy (all classes)
-cosmix$models$knn_gower$accuracy(mod, data_test, data_test$effect_class)
+# Full report (all metrics + ternary and binary confusion matrices)
+cosmix$evaluation$evaluate_predictions(probs_train, y_train)  # in-sample
+cosmix$evaluation$evaluate_predictions(probs_test,  y_test)
 
+# Direct vs indirect effects
+idx_direct <- data_test$effect_type == "direct"
+cosmix$evaluation$evaluate_predictions(probs_test[idx_direct, ],   y_test[idx_direct])
+cosmix$evaluation$evaluate_predictions(probs_test[!idx_direct, ], y_test[!idx_direct])
 
-# Test accuracy — binary (no-effect vs. any-effect)
-cosmix$models$knn_gower$accuracy(mod, data_test, data_test$effect_class, binarize = TRUE)
-
-# Test accuracy: direct vs indirect effects
-cosmix$models$knn_gower$accuracy(mod, data_test, data_test$effect_class,
-                                  subset = cosmix$data_test$effect_type == "direct", binarize = TRUE)
-cosmix$models$knn_gower$accuracy(mod, data_test, data_test$effect_class,
-                                  subset = cosmix$data_test$effect_type == "indirect", binarize = TRUE)
-
-# Test accuracy restricted to seen / unseen pesticides
-cosmix$models$knn_gower$accuracy(mod, data_test, data_test$effect_class,
-                                  subset = cosmix$test_seen_idx, binarize = T)
-cosmix$models$knn_gower$accuracy(mod, data_test, data_test$effect_class,
-                                  subset = cosmix$test_unseen_idx, binarize = T)
-
-# Full confusion matrices
-cosmix$models$knn_gower$confusion_matrix(mod, data_test, data_test$effect_class)
-cosmix$models$knn_gower$confusion_matrix(mod, data_test, data_test$effect_class,
-                                          binarize = TRUE)
+# Seen vs unseen pesticides
+cosmix$evaluation$evaluate_predictions(probs_test[cosmix$test_seen_idx, ],   y_test[cosmix$test_seen_idx])
+cosmix$evaluation$evaluate_predictions(probs_test[cosmix$test_unseen_idx, ], y_test[cosmix$test_unseen_idx])
 
 # ── CV accuracy curve across k ────────────────────────────────────────────────
 plot(mod$cv_acc_per_k, type = "b", pch = 19,
@@ -84,16 +75,9 @@ plot(mod$cv_acc_per_k, type = "b", pch = 19,
 abline(v = mod$k, col = "steelblue", lty = 2)
 
 
-cosmix$models$knn_gower$cross_entropy(mod, data_test, data_test$effect_class) / log(2)
-
-
-# ── Where do "slight effect" cases go? ───────────────────────────────────────
-# For the training cases labelled 1 (slight effect), predict with the final
-# model and tabulate how often the predicted class is 0 (no effect) or
-# 2 (direct effect).
-
 slight_idx <- which(data_train$effect_class == "1")
-pred_label <- cosmix$models$knn_gower$predict_knn_gower(mod, data_train[slight_idx, ])
+pred_label <- colnames(probs_train)[max.col(probs_train[slight_idx, , drop = FALSE],
+                                            ties.method = "first")]
 
 table(true = data_train$effect_class[slight_idx], predicted = pred_label)
 

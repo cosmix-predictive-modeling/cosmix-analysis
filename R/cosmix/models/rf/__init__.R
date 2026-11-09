@@ -5,4 +5,4 @@ box::use(./utils[get_levels, prepare_x])
 box::use(./train[train])
 
 #' @export
-box::use(./test[predict_rf, predict_proba_rf, accuracy, confusion_matrix, cross_entropy])
+box::use(./predict[predict_rf, predict_proba_rf])

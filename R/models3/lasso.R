@@ -31,28 +31,22 @@ mod <- cosmix $ models $ glmnet $ train(X = X_train, y = y_train, foldid = foldi
 
 plot(mod)
 
-cosmix $ models $ glmnet $ accuracy (model = mod, newx = X_train, newy = y_train)
-cosmix $ models $ glmnet $ confusion_matrix(model = mod, newx = X_train, newy = y_train)
+# ── Evaluation
+probs_train <- cosmix$models$glmnet$predict_proba(mod, X_train, "lambda.1se")
+probs_test  <- cosmix$models$glmnet$predict_proba(mod, X_test,  "lambda.1se")
 
+# In-sample (overfitting check) and test report: all metrics + both confusion
+# matrices (ternary and binary).
+cosmix$evaluation$evaluate_predictions(probs_train, y_train)
+cosmix$evaluation$evaluate_predictions(probs_test,  y_test)
 
+# Direct vs indirect effects
+idx_direct <- cosmix$data_test$effect_type == "direct"
+cosmix$evaluation$evaluate_predictions(probs_test[idx_direct, ],   y_test[idx_direct])
+cosmix$evaluation$evaluate_predictions(probs_test[!idx_direct, ], y_test[!idx_direct])
 
-
-
-cosmix $ models $ glmnet $ accuracy (model = mod, newx = X_test, newy = y_test)
-cosmix $ models $ glmnet $ confusion_matrix(model = mod, newx = X_test, newy = y_test)
-
-# Binary reduction
-cosmix $ models $ glmnet $ accuracy (model = mod, newx = X_test, newy = y_test, binarize = TRUE)
-cosmix $ models $ glmnet $ cross_entropy (model = mod, newx = X_test, newy = y_test) / log(2)
-cosmix $ models $ glmnet $ confusion_matrix(model = mod, newx = X_test, newy = y_test, binarize = TRUE)
-
-# Direct effects
-cosmix$models$glmnet$accuracy(model = mod, newx = X_test, newy = y_test, subset = cosmix$data_test$effect_type == "direct", binarize = TRUE)
-cosmix$models$glmnet$confusion_matrix(model = mod, newx = X_test, newy = y_test, subset = cosmix$data_test$effect_type == "direct", binarize = TRUE)
-
-# Indirect effects
-cosmix$models$glmnet$accuracy(model = mod, newx = X_test, newy = y_test, subset = cosmix$data_test$effect_type == "indirect", binarize = TRUE)
-cosmix$models$glmnet$confusion_matrix(model = mod, newx = X_test, newy = y_test, subset = cosmix$data_test$effect_type == "indirect", binarize = TRUE)
+baseline_train <- cosmix$evaluation$evaluate_predictions(probs_train, y_train)$metrics[["acc_3class"]]
+baseline_test  <- cosmix$evaluation$evaluate_predictions(probs_test,  y_test)$metrics[["acc_3class"]]
 
 
 
@@ -90,40 +84,3 @@ dplyr::bind_rows(
 
 # Non-zero coefficients at lambda.min (most predictive)
 View(coefs_1se)
-
-
-# # ── Drop predictor importance ─────────────────────────────────────────────────
-
-View(predictor_importance)
-
-predictor_importance <- cosmix $ models $ glmnet $ drop_predictor_importance(
-  formula = fml,
-  data_train = cosmix $ data_train,
-  data_test = cosmix $ data_test,
-  y_train = y_train,
-  y_test = y_test,
-  baseline_train = cosmix $ models $ glmnet $ accuracy (model = mod, newx = X_train, newy = y_train),
-  baseline_test = cosmix $ models $ glmnet $ accuracy (model = mod, newx = X_test, newy = y_test),
-  alpha = 1,
-  foldid = foldid
-)
-# saveRDS(predictor_importance, "exports/glmnet_predictor_importance.rds")
-
-
-# ── Where do "slight effect" cases go? ───────────────────────────────────────
-# For the training cases labelled 1 (slight effect), predict with the final
-# model and tabulate how often the predicted class is 0 (no effect) or
-# 2 (direct effect).
-
-slight_idx <- which(y_train == "1")
-X_slight <- X_train[slight_idx, , drop = FALSE]
-
-pred_label <- predict(mod, newx = X_slight, s = "lambda.1se", type = "class")
-pred_label <- as.vector(pred_label)
-
-table(true = y_train[slight_idx], predicted = pred_label)
-
-# Exclude self-predictions (class 1) to see the split between 0 and 2
-mis <- pred_label != "1"
-table(pred_label[mis])
-prop.table(table(pred_label[mis]))

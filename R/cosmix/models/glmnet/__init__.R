@@ -5,7 +5,5 @@ box::use(./utils[create_model_matrix, impute_na_columns])
 box::use(./train[train])
 
 #' @export
-box::use(./test[accuracy, confusion_matrix, cross_entropy])
+box::use(./predict[predict_proba])
 
-#' @export
-box::use(./importance[drop_one_importance, drop_predictor_importance])

@@ -55,37 +55,22 @@ ggplot(fit$cv$summary, aes(factor(mtry), factor(min_node_size), fill = mean_acc)
 
 data_train <- cosmix$data_train
 data_test  <- cosmix$data_test
+y_train    <- data_train$effect_class
+y_test     <- data_test$effect_class
 
-cosmix$models$rf$accuracy(fit, data_train, data_train$effect_class)
+probs_train <- cosmix$models$rf$predict_proba_rf(fit, data_train)
+probs_test  <- cosmix$models$rf$predict_proba_rf(fit, data_test)
 
-cosmix$models$rf$accuracy(fit, data_test, data_test$effect_class)
-cosmix$models$rf$confusion_matrix(fit, data_test, data_test$effect_class)
-
-cosmix$models$rf$accuracy(fit, data_test, data_test$effect_class, binarize = TRUE)
-cosmix$models$rf$confusion_matrix(fit, data_test, data_test$effect_class, binarize = TRUE)
-cosmix$models$rf$cross_entropy(fit, data_test, data_test$effect_class) / log(2)
-
-
-# --------------------------- 5) Seen vs unseen pesticides -------------
-
-cosmix$models$rf$accuracy(fit, data_test, data_test$effect_class,
-                          subset = cosmix$test_seen_idx,   binarize = TRUE)
-cosmix$models$rf$accuracy(fit, data_test, data_test$effect_class,
-                          subset = cosmix$test_unseen_idx, binarize = TRUE)
-
-cosmix$models$rf$cross_entropy(fit, data_test, data_test$effect_class, subset = cosmix$test_seen_idx)
-cosmix$models$rf$cross_entropy(fit, data_test, data_test$effect_class, subset = cosmix$test_unseen_idx)
+# Full report (all metrics + ternary and binary confusion matrices)
+cosmix$evaluation$evaluate_predictions(probs_train, y_train)  # in-sample
+cosmix$evaluation$evaluate_predictions(probs_test,  y_test)
 
 
 # --------------------------- 6) Direct vs indirect effects ------------
 
 idx <- data_test$effect_type == "direct"
-
-cosmix$models$rf$accuracy(fit, data_test, data_test$effect_class, subset = idx,  binarize = TRUE)
-cosmix$models$rf$accuracy(fit, data_test, data_test$effect_class, subset = !idx, binarize = TRUE)
-
-cosmix$models$rf$cross_entropy(fit, data_test, data_test$effect_class, subset = idx)
-cosmix$models$rf$cross_entropy(fit, data_test, data_test$effect_class, subset = !idx)
+cosmix$evaluation$evaluate_predictions(probs_test[idx, ],  y_test[idx])
+cosmix$evaluation$evaluate_predictions(probs_test[!idx, ], y_test[!idx])
 
 
 # --------------------------- 7) Save fit ------------------------------
@@ -115,7 +100,8 @@ ggplot(
 # --------------------------- 9) Where do "slight effect" cases go? ----
 
 slight_idx <- which(data_train$effect_class == "1")
-pred_label <- cosmix$models$rf$predict_rf(fit, data_train[slight_idx, ])
+pred_label <- colnames(probs_train)[max.col(probs_train[slight_idx, , drop = FALSE],
+                                            ties.method = "first")]
 
 table(true = data_train$effect_class[slight_idx], predicted = pred_label)
 

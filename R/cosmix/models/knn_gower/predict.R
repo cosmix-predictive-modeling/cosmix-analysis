@@ -1,8 +1,4 @@
 box::use(gower[gower_topn])
-box::use(./utils[chars_to_factors])
-box::use(../binary[binarize_truth, prob_class2, binarize_probs,
-                   binary_cross_entropy, binary_confusion_matrix])
-
 
 #' Predict class labels for new observations.
 #'
@@ -101,85 +97,4 @@ predict_proba_knn_gower <- function(model, newdata) {
 
   colnames(probs) <- model$classes
   probs
-}
-
-
-#' Binary cross-entropy loss of a cosmix_knn_gower model.
-#'
-#' Binary target is class "2" vs. classes "0"/"1"; the predicted probability
-#' is the (Laplace-smoothed) P(class 2) from [predict_proba_knn_gower()].
-#' Interface identical to `cosmix$models$glmnet$cross_entropy()`.
-#'
-#' @param subset Integer index vector to restrict evaluation to a subset of
-#'   rows (e.g. \code{cosmix$test_seen_idx}). NULL uses all rows.
-#' @param eps Small value used to clip probabilities away from 0 and 1.
-#' @export
-cross_entropy <- function(model, newdata, newy, subset = NULL, eps = 1e-15) {
-  if (!is.null(subset)) {
-    newdata <- newdata[subset, , drop = FALSE]
-    newy    <- newy[subset]
-  }
-  binary_cross_entropy(newy, prob_class2(predict_proba_knn_gower(model, newdata)), eps = eps)
-}
-
-
-#' Classification accuracy of a cosmix_knn_gower model.
-#'
-#' @param model    A `cosmix_knn_gower` model.
-#' @param newdata  A data frame of predictor columns.
-#' @param newy     True labels (factor or character).
-#' @param binarize If `TRUE`, evaluate the binary problem: truth is class "2"
-#'   vs. classes "0"/"1"; prediction is "1" iff the (Laplace-smoothed)
-#'   P(class 2) > 0.5, i.e. the same probability used by [cross_entropy()].
-#' @param subset   Optional integer index vector to restrict evaluation to a
-#'   subset of rows (e.g. `cosmix$test_seen_idx`). `NULL` uses all rows.
-#'
-#' @return Scalar accuracy in \[0, 1\].
-#'
-#' @export
-accuracy <- function(model, newdata, newy, binarize = FALSE, subset = NULL) {
-  if (!is.null(subset)) {
-    newdata <- newdata[subset, , drop = FALSE]
-    newy    <- newy[subset]
-  }
-
-  if (binarize) {
-    preds <- binarize_probs(prob_class2(predict_proba_knn_gower(model, newdata)))
-    return(mean(preds == binarize_truth(newy)))
-  }
-
-  preds <- as.character(predict_knn_gower(model, newdata))
-  mean(preds == as.character(newy))
-}
-
-
-#' Confusion matrix for a cosmix_knn_gower model.
-#'
-#' @param model    A `cosmix_knn_gower` model.
-#' @param newdata  A data frame of predictor columns.
-#' @param newy     True labels (factor or character).
-#' @param binarize If `TRUE`, evaluate the binary problem: truth is class "2"
-#'   vs. classes "0"/"1"; prediction is "1" iff P(class 2) > 0.5.
-#' @param subset   Optional integer index vector to restrict evaluation to a
-#'   subset of rows. `NULL` uses all rows.
-#'
-#' @return A [caret::confusionMatrix()] object.
-#'
-#' @export
-confusion_matrix <- function(model, newdata, newy, binarize = FALSE, subset = NULL) {
-  box::use(caret[confusionMatrix])
-
-  if (!is.null(subset)) {
-    newdata <- newdata[subset, , drop = FALSE]
-    newy    <- newy[subset]
-  }
-
-  if (binarize) {
-    return(binary_confusion_matrix(newy, prob_class2(predict_proba_knn_gower(model, newdata))))
-  }
-
-  preds <- as.character(predict_knn_gower(model, newdata))
-  truth <- factor(newy,  levels = model$classes)
-  preds <- factor(preds, levels = model$classes)
-  confusionMatrix(preds, truth)
 }
