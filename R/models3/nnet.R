@@ -7,7 +7,7 @@ library(coro)
 
 data_train <- cosmix$data_train
 data_test  <- cosmix$data_test
-y_train     <- data_train$effect_class
+y_train    <- data_train$effect_class
 y_test     <- data_test$effect_class
 
 foldid <- cosmix$make_pesticide_folds(data_train, n_folds = 10)

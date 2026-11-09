@@ -12,7 +12,6 @@ foldid <- cosmix$make_pesticide_folds(cosmix$data_train, n_folds = 10)
 
 EXPORT_FILENAME <- "exports/rf.rds"
 
-
 # ── Model fit (grid search + refit) ───────────────────────────────────────────
 
 if (!file.exists(EXPORT_FILENAME)) {
@@ -32,8 +31,6 @@ if (!file.exists(EXPORT_FILENAME)) {
 } else {
   mod <- readRDS(EXPORT_FILENAME)
 }
-
-
 
 # ── Evaluation ────────────────────────────────────────────────────────────────
 # Test data is only touched here, after all tuning is done.

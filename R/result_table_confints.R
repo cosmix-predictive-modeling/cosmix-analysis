@@ -75,7 +75,7 @@ best_table |> View()
 # natural analogue. The CE of the table is the *binary* cross-entropy in bits
 # (effect vs no-effect, positive class "2"), so the same quantity is used here.
 #
-# Requires: cosmix loaded (box$mod), exports/ensemble_20261021.rds on disk,
+# Requires: cosmix loaded (box$mod), exports/ensemble.rds on disk,
 # and torch/coro/ranger/glmnet installed. The prediction helpers (proba_*)
 # are defined in R/models3/ensemble.R up to line 297 (before any test-set
 # evaluation), so that section is sourced as-is.
