@@ -7,13 +7,14 @@ library(coro)
 
 data_train <- cosmix$data_train
 data_test  <- cosmix$data_test
+y_train     <- data_train$effect_class
 y_test     <- data_test$effect_class
 
 foldid <- cosmix$make_pesticide_folds(data_train, n_folds = 10)
 
 seed <- 840L
 
-EXPORT_RDS <- "exports/nnet_20261007.rds"
+EXPORT_RDS <- "exports/nnet.rds"
 
 # ── Model fit ─────────────────────────────────────────────────────────────────
 # The full CV sweep runs only when no export exists yet; otherwise the model is
@@ -43,10 +44,12 @@ mod <- cosmix$models$nnet$refit(
 
 # ── Evaluation ────────────────────────────────────────────────────────────────
 # Test data is only touched here, after all training and HP selection is done.
-
+probs_train <- cosmix$models$nnet$predict_proba_nnet(mod, data_train)
 probs_test <- cosmix$models$nnet$predict_proba_nnet(mod, data_test)
 
-# Full report (all metrics + ternary and binary confusion matrices)
+# In-sample (overfitting check) and test report: all metrics + both confusion
+# matrices (ternary and binary).
+cosmix$evaluation$evaluate_predictions(probs_train, y_train)
 cosmix$evaluation$evaluate_predictions(probs_test, y_test)
 
 # Direct vs indirect effects (rows of probs_test align with data_test because
