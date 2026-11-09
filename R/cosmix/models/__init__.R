@@ -4,5 +4,6 @@ box::use(
   ./knn,
   ./catboost,
   ./rf,
+  ./nnet,
   ./binary
 )
