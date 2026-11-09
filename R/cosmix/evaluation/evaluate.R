@@ -12,8 +12,7 @@
 #   Probabilistic   : binary cross-entropy and multiclass cross-entropy, both
 #                     in bits.
 
-box::use(../models/binary[binarize_truth, prob_class2, binary_cross_entropy,
-                          binary_confusion_matrix])
+box::use(../models/binary[binarize_truth, prob_class2, binary_cross_entropy, binary_confusion_matrix])
 
 #' Predicted class labels (argmax of a probability matrix).
 #'

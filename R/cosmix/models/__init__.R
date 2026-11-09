@@ -1,6 +1,6 @@
 #' @export
 box::use(
-  ./glmnet,
+  ./lasso,
   ./knn_gower,
   ./catboost,
   ./rf,
