@@ -5,10 +5,4 @@ box::use(./utils[gower_feature_names, chars_to_factors])
 box::use(./train[train])
 
 #' @export
-box::use(./train_v2[train_v2])
-
-#' @export
-box::use(./train_v3[train_v3])
-
-#' @export
 box::use(./predict[predict_knn_gower, predict_proba_knn_gower])

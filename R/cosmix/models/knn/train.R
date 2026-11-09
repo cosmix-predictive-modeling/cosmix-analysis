@@ -1,8 +1,7 @@
 # ==============================================================================
-# Training v3: kNN with diagonal Gower distance — coordinate-wise optimisation
+# Training: kNN with diagonal Gower distance — coordinate-wise optimisation
 #
-# Replaces the full Cartesian grid search (v2) with coordinate descent:
-# each pass sweeps through every feature weight in turn, performing a 1-D
+# Each pass sweeps through every feature weight in turn, performing a 1-D
 # grid search while holding all other weights fixed.
 #
 #   Evaluations per pass:  P × |grid_1d|
@@ -26,7 +25,7 @@ box::use(gower[gower_topn])
 # Internal: CV accuracy vector across k = 1..kmax for a given weight vector
 # ==============================================================================
 
-.cv_acc_per_k_v3 <- function(folds, w, kmax, n_classes) {
+.cv_acc_per_k <- function(folds, w, kmax, n_classes) {
 
   n_folds <- length(folds)
   acc_mat  <- matrix(0, nrow = n_folds, ncol = kmax)
@@ -65,7 +64,7 @@ box::use(gower[gower_topn])
 
 # Internal: best (acc, k) summary for a weight vector
 .eval_weights <- function(w, folds, kmax, n_classes) {
-  acc_per_k <- .cv_acc_per_k_v3(folds, w, kmax, n_classes)
+  acc_per_k <- .cv_acc_per_k(folds, w, kmax, n_classes)
   list(
     acc       = max(acc_per_k),
     k         = which.max(acc_per_k),
@@ -103,7 +102,7 @@ box::use(gower[gower_topn])
 
     if (verbose) {
       cat(sprintf(
-        "\r[knn_gower_v3] Pass %d | feature %d/%d (%-30s) | best acc so far: %.4f   ",
+        "\r[knn_gower] Pass %d | feature %d/%d (%-30s) | best acc so far: %.4f   ",
         pass_num, p, P, feat_names[p], best_acc_p
       ))
       flush.console()
@@ -126,8 +125,7 @@ box::use(gower[gower_topn])
 #' cross-validated accuracy.  Weights are found by **coordinate descent**: each
 #' pass sweeps through every feature in turn and picks the 1-D optimum from a
 #' candidate grid, holding all other weights fixed.  This scales linearly in
-#' the number of features instead of exponentially (as in the full grid search
-#' of `train_v2`).
+#' the number of features.
 #'
 #' A weight of exactly 0 excludes the feature from the Gower distance
 #' (implicit feature selection), because 0 is always included in the 1-D grid.
@@ -168,7 +166,7 @@ box::use(gower[gower_topn])
 #'   }
 #'
 #' @export
-train_v3 <- function(data,
+train <- function(data,
                      formula,
                      y,
                      grid_1d    = c(0, exp(seq(log(0.01), log(10), length.out = 29L))),
@@ -202,10 +200,10 @@ train_v3 <- function(data,
 
     x_df <- chars_to_factors(data[, feat_names, drop = FALSE])
 
-    message(sprintf("[knn_gower_v3] %d features: %s", P, paste(feat_names, collapse = ", ")))
-    message(sprintf("[knn_gower_v3] grid_1d: %d values in [%.3g, %.3g]",
+    message(sprintf("[knn_gower] %d features: %s", P, paste(feat_names, collapse = ", ")))
+    message(sprintf("[knn_gower] grid_1d: %d values in [%.3g, %.3g]",
                     length(grid_1d), min(grid_1d), max(grid_1d)))
-    message(sprintf("[knn_gower_v3] %d restart(s) × up to %d pass(es), kmax = %d",
+    message(sprintf("[knn_gower] %d restart(s) × up to %d pass(es), kmax = %d",
                     n_restarts, n_passes, kmax))
 
     # ==========================================================================
@@ -243,7 +241,7 @@ train_v3 <- function(data,
     for (restart in seq_len(n_restarts)) {
 
       if (verbose) {
-        message(sprintf("\n[knn_gower_v3] ── Restart %d / %d ──", restart, n_restarts))
+        message(sprintf("\n[knn_gower] ── Restart %d / %d ──", restart, n_restarts))
       }
 
       # ── Starting weights ────────────────────────────────────────────────────
@@ -260,7 +258,7 @@ train_v3 <- function(data,
       for (pass in seq_len(n_passes)) {
 
         if (verbose) {
-          message(sprintf("[knn_gower_v3] Pass %d / %d", pass, n_passes))
+          message(sprintf("[knn_gower] Pass %d / %d", pass, n_passes))
         }
 
         w_prev <- w
@@ -280,12 +278,12 @@ train_v3 <- function(data,
         w <- result$w
 
         if (verbose) {
-          message(sprintf("[knn_gower_v3] Pass %d done | acc = %.4f", pass, result$acc))
+          message(sprintf("[knn_gower] Pass %d done | acc = %.4f", pass, result$acc))
         }
 
         # Early stopping: no weight changed
         if (identical(w, w_prev)) {
-          if (verbose) message("[knn_gower_v3] Weights unchanged — stopping early.")
+          if (verbose) message("[knn_gower] Weights unchanged — stopping early.")
           break
         }
       }
@@ -295,7 +293,7 @@ train_v3 <- function(data,
         global_best_acc <- result$acc
         global_best_w   <- w
         if (verbose) {
-          message(sprintf("[knn_gower_v3] New global best: acc = %.4f", global_best_acc))
+          message(sprintf("[knn_gower] New global best: acc = %.4f", global_best_acc))
         }
       }
     }
@@ -304,7 +302,7 @@ train_v3 <- function(data,
     # Final k selection at global-best weights
     # ==========================================================================
 
-    acc_per_k <- .cv_acc_per_k_v3(folds, global_best_w, kmax, n_classes)
+    acc_per_k <- .cv_acc_per_k(folds, global_best_w, kmax, n_classes)
     k_opt     <- which.max(acc_per_k)
     cv_acc    <- max(acc_per_k)
 
@@ -317,10 +315,10 @@ train_v3 <- function(data,
     # ==========================================================================
 
     message(sprintf(
-      "\n[knn_gower_v3] CV-selected k = %d  |  CV accuracy = %.4f",
+      "\n[knn_gower] CV-selected k = %d  |  CV accuracy = %.4f",
       k_opt, cv_acc
     ))
-    message("[knn_gower_v3] Final weights (sorted by normalised weight):")
+    message("[knn_gower] Final weights (sorted by normalised weight):")
 
     ord <- order(w_norm, decreasing = TRUE)
     message(paste(

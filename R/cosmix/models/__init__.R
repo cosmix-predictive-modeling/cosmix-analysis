@@ -1,7 +1,7 @@
 #' @export
 box::use(
   ./lasso,
-  ./knn_gower,
+  ./knn,
   ./catboost,
   ./rf,
   ./binary
