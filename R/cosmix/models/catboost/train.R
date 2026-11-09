@@ -1,7 +1,7 @@
 #' Train a multiclass CatBoost model with CV-based early stopping.
 #'
 #' Unlike [train()], which trains for a fixed number of iterations with no
-#' stopping rule, `train_v2()` uses cross-validation to choose the number of
+#' stopping rule, `train()` uses cross-validation to choose the number of
 #' boosting iterations. It reuses the pesticide-aware folds produced by
 #' [make_pesticide_folds()][cosmix::make_pesticide_folds] (the same scheme used
 #' by the other models) so that overfitting is detected against held-out
@@ -56,16 +56,16 @@
 #'   }
 #'
 #' @export
-train_v2 <- function(X_df,
-                     y,
-                     foldid,
-                     iterations   = 1000L,
-                     params       = list(),
-                     eval_metric  = "Accuracy",
-                     maximize     = "auto",
-                     eval_period  = 10L,
-                     random_seed  = 840L,
-                     verbose      = FALSE) {
+train <- function(X_df,
+                  y,
+                  foldid,
+                  iterations   = 1000L,
+                  params       = list(),
+                  eval_metric  = "Accuracy",
+                  maximize     = "auto",
+                  eval_period  = 10L,
+                  random_seed  = 840L,
+                  verbose      = FALSE) {
   box::use(
     catboost[catboost.train, catboost.eval_metrics],
     withr[with_seed],
@@ -129,7 +129,7 @@ train_v2 <- function(X_df,
     fold_curves[[k]] <- curve
 
     if (verbose) {
-      message(sprintf("[catboost_v2] fold %d/%d trained (%d trees)",
+      message(sprintf("[catboost] fold %d/%d trained (%d trees)",
                       k, n_folds, ntrees))
     }
   }
@@ -147,7 +147,7 @@ train_v2 <- function(X_df,
   best_iterations <- max(grid[best_pos], 1L)
 
   if (verbose) {
-    message(sprintf("[catboost_v2] best iterations = %d  (mean CV %s = %.4f)",
+    message(sprintf("[catboost] best iterations = %d  (mean CV %s = %.4f)",
                     best_iterations, eval_metric, mean_curve[best_pos]))
   }
 

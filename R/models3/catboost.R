@@ -1,8 +1,6 @@
-y_col  <- "effect_class"
-x_cols <- setdiff(colnames(cosmix$data_train), y_col)
 
 
-# --------------------------- 1) Data preparation ----------------------
+# ── Data preparation ──────────────────────────────────────────────────────────
 
 train_df <- cosmix$models$catboost$prepare_data(
   df     = cosmix$data_train,
@@ -19,20 +17,22 @@ test_df <- cosmix$models$catboost$prepare_data(
   factor_levels = factor_levels
 )
 
-
-# --------------------------- 2) Pesticide-aware CV folds --------------
-# Same fold scheme used by the other models: each validation fold mixes
-# ~50% seen / ~50% unseen pesticides.
-
 foldid <- cosmix$make_pesticide_folds(cosmix$data_train, n_folds = 10)
 
+y_col  <- "effect_class"
+x_cols <- setdiff(colnames(cosmix$data_train), y_col)
 
-# --------------------------- 3) Cross-validated training curve --------
-# train_v2 traces the per-fold validation accuracy across the boosting
-# budget. We ignore its internal (max-mean) iteration pick below and apply
-# our own selection rule to fit$cv.
+EXPORT_FILENAME <- "exports/catboost.rds"
 
-# fit <- cosmix$models$catboost$train_v2(
+# ── Model fit ─────────────────────────────────────────────────────────────────
+# train() traces the per-fold validation accuracy across the boosting budget
+# and refits the final model on all rows. Its internal iteration pick (max-mean)
+# is overridden with the conservative max(mean - sd) rule before saving.
+# A CatBoost model holds an external pointer that RDS cannot persist, but its
+# serialized `raw` bytes are kept, so after readRDS() the handle is restored
+# with catboost.restore_handle().
+
+# fit <- cosmix$models$catboost$train(
 #   X_df        = train_df[, x_cols],
 #   y           = train_df$y,
 #   foldid      = foldid,
@@ -40,31 +40,17 @@ foldid <- cosmix$make_pesticide_folds(cosmix$data_train, n_folds = 10)
 #   eval_period = 20,
 #   verbose     = TRUE
 # )
-
-fit <- readRDS("exports/catboost_fit_20261007.rds")
-mod <- catboost::catboost.load_model("exports/catboost_20261007")
-# --------------------------- 4) Pools for evaluation ------------------
-
-train_pool <- cosmix$models$catboost$make_pool(train_df[, x_cols], train_df$y)
-test_pool  <- cosmix$models$catboost$make_pool(test_df[, x_cols],  test_df$y)
-
-
-# --------------------------- 5) Select iterations: mean(CV) - sd(CV) --
-# Conservative rule: prefer the iteration count that maximises mean CV
-# accuracy penalised by its across-fold standard deviation, favouring
-# points that are both high and stable across folds. Operates on the
-# already-computed fold curves, so no CV rerun is needed.
-
-cv_mean  <- rowMeans(fit$cv$fold_metric)
-cv_sd    <- apply(fit$cv$fold_metric, 1, sd)
-cv_score <- cv_mean - cv_sd
-
-keep     <- fit$cv$iterations > 0
-best_pos <- which(keep)[which.max(cv_score[keep])]
-best_iterations <- max(fit$cv$iterations[best_pos], 1L)
-
-# Refit the final model on all training rows at the selected iteration count
-# (single fit; matches the parameters used inside train_v2).
+#
+# # Iteration selection: max(mean - sd) of the CV accuracy curve, on iteration
+# # counts already evaluated by the CV (no CV rerun needed)
+# cv_mean  <- rowMeans(fit$cv$fold_metric)
+# cv_sd    <- apply(fit$cv$fold_metric, 1, sd)
+# cv_score <- cv_mean - cv_sd
+# keep     <- fit$cv$iterations > 0
+# best_iterations <- max(fit$cv$iterations[which(keep)[which.max(cv_score[keep])]], 1L)
+#
+# # Refit the final model on all training rows at the selected iteration count
+# # (single fit; matches the parameters used inside train)
 # mod <- withr::with_seed(840, {
 #   catboost::catboost.train(
 #     train_pool,
@@ -76,80 +62,64 @@ best_iterations <- max(fit$cv$iterations[best_pos], 1L)
 #       random_seed    = 840,
 #       verbose        = 0
 #     )
-
 #   )
 # })
+#
+# catboost::catboost.save_model(mod, "exports/catboost_20261007")
+# saveRDS(fit, EXPORT_FILENAME)
 
+fit <- readRDS(EXPORT_FILENAME)
 
-# --------------------------- 6) Evaluate (unified evaluation module) ---
+fit$model <- catboost::catboost.restore_handle(fit$model)
 
-probs_train <- cosmix$models$catboost$predict_proba_catboost(mod, train_pool, train_df$y)
-probs_test  <- cosmix$models$catboost$predict_proba_catboost(mod, test_pool,  test_df$y)
+fit[c("best_iterations", "selection", "eval_metric")]
 
-# Full report (all metrics + ternary and binary confusion matrices)
-cosmix$evaluation$evaluate_predictions(probs_train, train_df$y)  # in-sample
+# ── Evaluation ────────────────────────────────────────────────────────────────
+# Test data is only touched here, after all training and HP selection is done.
+
+train_pool <- cosmix$models$catboost$make_pool(train_df[, x_cols], train_df$y)
+test_pool  <- cosmix$models$catboost$make_pool(test_df[, x_cols],  test_df$y)
+
+probs_train <- cosmix$models$catboost$predict_proba_catboost(fit$model, train_pool, train_df$y)
+probs_test  <- cosmix$models$catboost$predict_proba_catboost(fit$model, test_pool,  test_df$y)
+
+# In-sample (overfitting check) and test report: all metrics + both confusion
+# matrices (ternary and binary).
+cosmix$evaluation$evaluate_predictions(probs_train, train_df$y)
 cosmix$evaluation$evaluate_predictions(probs_test,  test_df$y)
 
+# Direct vs indirect effects
+idx_direct <- test_df$effect_type == "direct"
+direct_pool   <- cosmix$models$catboost$make_pool(test_df[idx_direct,   x_cols], test_df$y[idx_direct])
+indirect_pool <- cosmix$models$catboost$make_pool(test_df[!idx_direct, x_cols], test_df$y[!idx_direct])
 
-# --------------------------- 7) Direct vs Indirect effects -------------
-
-idx <- test_df$effect_type == "direct"
-direct_pool   <- cosmix$models$catboost$make_pool(test_df[idx,   x_cols], test_df$y[idx])
-indirect_pool <- cosmix$models$catboost$make_pool(test_df[!idx, x_cols], test_df$y[!idx])
-
-probs_direct   <- cosmix$models$catboost$predict_proba_catboost(mod, direct_pool,   test_df$y)
-probs_indirect <- cosmix$models$catboost$predict_proba_catboost(mod, indirect_pool, test_df$y)
-cosmix$evaluation$evaluate_predictions(probs_direct,   test_df$y[idx])
-cosmix$evaluation$evaluate_predictions(probs_indirect, test_df$y[!idx])
+probs_direct   <- cosmix$models$catboost$predict_proba_catboost(fit$model, direct_pool,   test_df$y)
+probs_indirect <- cosmix$models$catboost$predict_proba_catboost(fit$model, indirect_pool, test_df$y)
+cosmix$evaluation$evaluate_predictions(probs_direct,   test_df$y[idx_direct])
+cosmix$evaluation$evaluate_predictions(probs_indirect, test_df$y[!idx_direct])
 
 
-# --------------------------- 8) CV curve ------------------------------
 
+
+
+# ── CV accuracy curve across boosting iterations ──────────────────────────────
+# Mean, sd and the max(mean - sd) score are stored on the fit.
 library(ggplot2)
 
 ggplot(
   data.frame(
     iterations = fit$cv$iterations,
-    mean       = cv_mean,
-    lower      = cv_score
+    mean       = fit$cv$mean,
+    lower      = fit$cv$score
   ),
   aes(iterations, mean)
 ) +
   geom_ribbon(aes(ymin = lower, ymax = mean), alpha = 0.15) +
   geom_line(aes(y = mean)) +
   geom_line(aes(y = lower), linetype = "dotted") +
-  geom_vline(xintercept = best_iterations, linetype = "dashed") +
+  geom_vline(xintercept = fit$best_iterations, linetype = "dashed") +
   labs(
     title    = "CV accuracy vs boosting iterations",
-    subtitle = paste("Selected by max(mean - sd):", best_iterations, "iterations"),
+    subtitle = paste("Selected by max(mean - sd):", fit$best_iterations, "iterations"),
     y        = "CV accuracy (line = mean, dotted = mean - sd)"
   )
-
-# Export model output
-catboost::catboost.save_model(mod, "exports/catboost_20261007")
-
-
-# --------------------------- 9) Save fit + CV info --------------------
-# Bundle the final model with the full CV diagnostics and fold assignments.
-# Note: a catboost model holds an external pointer that RDS cannot persist,
-# but its serialized `raw` bytes are kept, so after readRDS() call
-# catboost::catboost.restore_handle(fit$model) before predicting.
-
-catboost_fit <- list(
-  model           = mod,
-  best_iterations = best_iterations,
-  selection       = "max(mean - sd)",
-  eval_metric     = fit$eval_metric,
-  cv = list(
-    iterations  = fit$cv$iterations,   # tree-count grid
-    fold_metric = fit$cv$fold_metric,  # [n_points x n_folds] per-fold accuracy
-    mean        = cv_mean,
-    sd          = cv_sd,
-    score       = cv_score             # mean - sd (selection criterion)
-  ),
-  foldid  = foldid,
-  n_folds = fit$n_folds
-)
-
-if (!dir.exists("exports")) dir.create("exports")
-saveRDS(catboost_fit, "exports/catboost_fit_20261007.rds")
