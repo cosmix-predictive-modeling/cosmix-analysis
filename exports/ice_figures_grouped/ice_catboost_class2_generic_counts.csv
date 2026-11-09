@@ -1,7 +1,0 @@
-"row_facet","pesticide_type","effect_type","n_obs","n_pesticides","n_references"
-"All endpoints","herbicide","direct",1550,35,87
-"All endpoints","herbicide","indirect",1417,34,86
-"All endpoints","fungicide","direct",1032,17,28
-"All endpoints","fungicide","indirect",853,17,28
-"All endpoints","insecticide","direct",2512,38,108
-"All endpoints","insecticide","indirect",2279,38,108
