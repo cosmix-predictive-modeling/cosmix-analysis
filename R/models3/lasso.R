@@ -1,3 +1,5 @@
+
+
 fml <- effect_class ~ 
   effect_type * endpoint * pesticide_type * paf_acute + 
   effect_type * endpoint * pesticide_tmoa_group * paf_acute +
@@ -10,9 +12,15 @@ fml <- effect_class ~
   . +
   . ^ 2
 
-X_train <- cosmix $ models $ glmnet $ create_model_matrix(fml, cosmix$data_train) |>  
+X_train <- cosmix$data_train |>
+  cosmix $ models $ glmnet $ create_model_matrix(formula = fml, data = _) |>  
   cosmix $ models $ glmnet $ impute_na_columns ()
 y_train <- cosmix $ data_train $ effect_class
+
+X_test <- cosmix$data_test |>
+  cosmix $ models $ glmnet $ create_model_matrix(fml, data = _, template = X_train) |>
+  cosmix $ models $ glmnet $ impute_na_columns(X_train = X_train)
+y_test <- cosmix $ data_test $ effect_class
 
 # ── Pesticide-aware CV folds ──────────────────────────────────────────────────
 # Each fold's validation set contains ~50% pesticides exclusive to that fold
@@ -27,9 +35,7 @@ cosmix $ models $ glmnet $ accuracy (model = mod, newx = X_train, newy = y_train
 cosmix $ models $ glmnet $ confusion_matrix(model = mod, newx = X_train, newy = y_train)
 
 
-X_test <- cosmix $ models $ glmnet $ create_model_matrix(fml, cosmix$data_test, template = X_train) |>
-  cosmix $ models $ glmnet $ impute_na_columns(X_train = X_train)
-y_test <- cosmix $ data_test $ effect_class
+
 
 
 cosmix $ models $ glmnet $ accuracy (model = mod, newx = X_test, newy = y_test)
@@ -93,19 +99,6 @@ dplyr::bind_rows(
 # Non-zero coefficients at lambda.min (most predictive)
 View(coefs_1se)
 
-# # ── Drop one importance ──────────────────────────────────────────────────────
-
-# term_importance <- cosmix $ models $ glmnet $ drop_one_importance(
-#   formula = fml, 
-#   data_train = cosmix $ data_train,
-#   data_test = cosmix $ data_test,
-#   y_train = y_train,
-#   y_test = y_test,
-#   baseline_train = cosmix $ models $ glmnet $ accuracy (model = mod, newx = X_train, newy = y_train),
-#   baseline_test = cosmix $ models $ glmnet $ accuracy (model = mod, newx = X_test, newy = y_test),
-#   alpha = 1,
-#   foldid = foldid
-# )
 
 # # ── Drop predictor importance ─────────────────────────────────────────────────
 
