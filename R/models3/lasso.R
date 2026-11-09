@@ -46,14 +46,6 @@ cosmix $ models $ glmnet $ accuracy (model = mod, newx = X_test, newy = y_test, 
 cosmix $ models $ glmnet $ cross_entropy (model = mod, newx = X_test, newy = y_test) / log(2)
 cosmix $ models $ glmnet $ confusion_matrix(model = mod, newx = X_test, newy = y_test, binarize = TRUE)
 
-# Pesticides seen during training
-cosmix$models$glmnet$accuracy(model = mod, newx = X_test, newy = y_test, subset = cosmix$test_seen_idx, binarize = TRUE)
-cosmix$models$glmnet$confusion_matrix(model = mod, newx = X_test, newy = y_test, subset = cosmix$test_seen_idx, binarize = TRUE)
-
-# Pesticides not seen during training
-cosmix$models$glmnet$accuracy(model = mod, newx = X_test, newy = y_test, subset = cosmix$test_unseen_idx, binarize = TRUE)
-cosmix$models$glmnet$confusion_matrix(model = mod, newx = X_test, newy = y_test, subset = cosmix$test_unseen_idx, binarize = TRUE)
-
 # Direct effects
 cosmix$models$glmnet$accuracy(model = mod, newx = X_test, newy = y_test, subset = cosmix$data_test$effect_type == "direct", binarize = TRUE)
 cosmix$models$glmnet$confusion_matrix(model = mod, newx = X_test, newy = y_test, subset = cosmix$data_test$effect_type == "direct", binarize = TRUE)
