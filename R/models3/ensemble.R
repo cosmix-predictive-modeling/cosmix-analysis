@@ -174,183 +174,15 @@ ice$effect_class <- factor(ice$effect_class, levels = y_levels)
 saveRDS(ice, ICE_OUT)
 cat(sprintf("Saved %s (%.1f MB)\n", ICE_OUT, file.size(ICE_OUT) / 1e6))
 
-# --------------------- 9c) Aggregation and plots -----------------------------
-# Same aggregation and figure layout as ice_catboost_plots.R: mean and 10-90%
-# quantile band per pesticide_type x endpoint x effect_type, paginated over
-# endpoints, PDF + PNG.
+# ── 9c) Figures ──────────────────────────────────────────────────────────────
+# All manuscript ICE figures (main panel + supporting figures S1-S6, grouped
+# by endpoint group as in Section 2.1) are produced by R/models3/ice_figures.R
+# from the in-memory `ice` table. The imidacloprid case-study figure is
+# produced in section 10b, once `imi_results` is available.
 
-TARGET_CLASS       <- "2"
-QUANTILES          <- c(lower = 0.10, upper = 0.90)
-MIN_N_RIBBON       <- 20
-ENDPOINTS_PER_PAGE <- 3
-PLOT_DIR           <- "exports/ice_figures_ensemble"
-DPI                <- 300
+options(ice_figures.mode = "ice")
+source("R/models3/ice_figures.R")
 
-CLASS_LABELS <- c("0" = "No effect", "1" = "Slight effect", "2" = "Effect")
-EFFECT_COLORS <- c(direct = "#D55E00", indirect = "#0072B2")
-P_TYPE_LEVELS <- c("herbicide", "fungicide", "insecticide")
-EFFECT_LEVELS <- c("direct", "indirect")
-END_LABELS <- c(
-  clorophyll_a = "Chlorophyll a", decomposition = "Decomposition",
-  fish_and_tadpoles = "Fish and tadpoles", insecta = "Insecta",
-  macrocrustacea = "Macrocrustacea",
-  macroinvertebrates_comm = "Macroinvertebrate community",
-  macrophytes = "Macrophytes", microcrustacea = "Microcrustacea",
-  molluscs = "Molluscs", nutrients = "Nutrients",
-  other_macroinvertebrate_taxa = "Other macroinvertebrate taxa",
-  other_zooplankton_taxa = "Other zooplankton taxa", oxygen = "Oxygen",
-  periphyton = "Periphyton", ph = "pH", phytoplankton = "Phytoplankton",
-  phytoplankton_comm = "Phytoplankton community", rotifers = "Rotifers",
-  zooplankton_comm = "Zooplankton community"
-)
-
-ice$endpoint <- unname(END_LABELS[ice$endpoint])
-
-box::use(
-  dplyr[group_by, summarise, ungroup, n_distinct, .data],
-  ggplot2[geom_ribbon, geom_rug, facet_grid, scale_y_continuous,
-          scale_color_manual, scale_fill_manual, unit]
-)
-
-agg <- ice |>
-  dplyr::filter(valid) |>
-  group_by(pesticide_type, endpoint, effect_type, paf_grid) |>
-  summarise(
-    prob         = mean(.data[[paste0("p_", TARGET_CLASS)]]),
-    q_lower      = quantile(.data[[paste0("p_", TARGET_CLASS)]], QUANTILES[["lower"]]),
-    q_upper      = quantile(.data[[paste0("p_", TARGET_CLASS)]], QUANTILES[["upper"]]),
-    n_obs        = n_distinct(row_id),
-    n_pesticides = n_distinct(pesticide),
-    n_combinations = n_distinct(row_id),
-    .groups = "drop"
-  ) |>
-  arrange(paf_grid, .by_group = TRUE)
-
-group_meta <- ice |>
-  dplyr::filter(valid) |>
-  group_by(pesticide_type, endpoint, effect_type) |>
-  summarise(
-    n_obs        = n_distinct(row_id),
-    n_pesticides = n_distinct(pesticide),
-    n_combinations = n_distinct(row_id),
-    paf_min      = min(p_observed, na.rm = TRUE),
-    paf_max      = max(p_observed, na.rm = TRUE),
-    .groups = "drop"
-  )
-
-build_ice_plot <- function(data_ind, data_agg, data_rug,
-                           show_ribbon = TRUE, min_n_ribbon = MIN_N_RIBBON) {
-  prob_col <- paste0("p_", TARGET_CLASS)
-  agg_t <- data_agg |>
-    dplyr::mutate(show_ribbon = show_ribbon & n_obs >= min_n_ribbon)
-
-  ggplot() +
-    geom_line(
-      data = data_ind, aes(x = paf_grid, y = .data[[prob_col]], group = row_id, color = effect_type),
-      linewidth = 0.15, alpha = 0.05, show.legend = FALSE
-    ) +
-    geom_ribbon(
-      data = dplyr::filter(agg_t, show_ribbon),
-      aes(x = paf_grid, ymin = q_lower, ymax = q_upper, fill = effect_type),
-      alpha = 0.12, show.legend = FALSE
-    ) +
-    geom_line(
-      data = agg_t, aes(x = paf_grid, y = prob, color = effect_type),
-      linewidth = 1.1
-    ) +
-    geom_rug(
-      data = data_rug, aes(x = paf_observed, color = effect_type),
-      sides = "b", alpha = 0.15, length = unit(0.01, "npc"), show.legend = FALSE
-    ) +
-    geom_hline(yintercept = 0.5, linetype = "dashed", colour = "grey40",
-               linewidth = 0.4) +
-    facet_grid(endpoint ~ pesticide_type) +
-    scale_y_continuous(limits = c(0, 1)) +
-    scale_color_manual(values = EFFECT_COLORS) +
-    scale_fill_manual(values = EFFECT_COLORS) +
-    labs(
-      title    = sprintf("Ensemble ICE curves: predicted probability of '%s' vs acute PAF",
-                         CLASS_LABELS[TARGET_CLASS]),
-      subtitle = "Thin lines: individual scenarios. Thick lines: unweighted mean over observed scenarios.",
-      x = "Acute PAF", y = "Predicted probability",
-      color = "Effect type", fill = "Effect type"
-    ) +
-    theme_minimal(base_size = 11) +
-    theme(
-      legend.position = "top",
-      strip.text = element_text(face = "bold", size = 10),
-      axis.text = element_text(size = 9),
-      axis.title = element_text(size = 11),
-      panel.grid.minor = element_blank(),
-      plot.title = element_text(face = "bold", size = 12),
-      plot.subtitle = element_text(colour = "grey30", size = 10),
-      plot.caption = element_text(size = 7, hjust = 0, colour = "grey30")
-    )
-}
-
-caption_text <- paste0(
-  strwrap(paste(
-    "Ensemble model (probability average of CatBoost, random forest, kNN, neural network and LASSO).",
-    "Mean and quantile band computed with equal weight per observation (mean over observed scenarios).",
-    "The band shows the spread of predictions across scenarios, not a confidence interval or model uncertainty.",
-    "Rug ticks show observed acute PAF values; curves beyond them may involve extrapolation:",
-    "the marginal PAF range does not guarantee support for all predictor combinations.",
-    sprintf("Groups with fewer than %d observations have no quantile band.", MIN_N_RIBBON)
-  ), width = 130),
-  collapse = "\n"
-)
-
-if (!dir.exists(PLOT_DIR)) dir.create(PLOT_DIR, recursive = TRUE)
-
-rug_df <- ice |>
-  dplyr::filter(valid) |>
-  group_by(row_id) |>
-  summarise(
-    paf_observed   = p_observed[1],
-    pesticide_type = pesticide_type[1],
-    endpoint       = endpoint[1],
-    effect_type    = effect_type[1],
-    .groups = "drop"
-  )
-
-ind <- ice |> dplyr::filter(valid)
-
-ind$pesticide_type      <- factor(ind$pesticide_type,      levels = P_TYPE_LEVELS)
-ind$effect_type         <- factor(ind$effect_type,         levels = EFFECT_LEVELS)
-agg$pesticide_type      <- factor(agg$pesticide_type,      levels = P_TYPE_LEVELS)
-agg$effect_type         <- factor(agg$effect_type,         levels = EFFECT_LEVELS)
-rug_df$pesticide_type   <- factor(rug_df$pesticide_type,   levels = P_TYPE_LEVELS)
-rug_df$effect_type      <- factor(rug_df$effect_type,      levels = EFFECT_LEVELS)
-
-endpoints <- sort(unique(agg$endpoint))
-n_pages   <- ceiling(length(endpoints) / ENDPOINTS_PER_PAGE)
-
-for (pg in seq_len(n_pages)) {
-  eps <- endpoints[((pg - 1L) * ENDPOINTS_PER_PAGE + 1L):min(pg * ENDPOINTS_PER_PAGE, length(endpoints))]
-
-  ind_pg <- ind    |> dplyr::filter(endpoint %in% eps)
-  agg_pg <- agg    |> dplyr::filter(endpoint %in% eps)
-  rug_pg <- rug_df |> dplyr::filter(endpoint %in% eps)
-
-  p <- build_ice_plot(ind_pg, agg_pg, rug_pg) +
-    labs(caption = caption_text)
-
-  base <- file.path(PLOT_DIR, sprintf("ice_ensemble_class%s_page%02d", TARGET_CLASS, pg))
-  h_mm <- 60 * length(eps) + 45
-  ggsave(paste0(base, ".pdf"), p, width = 180, height = h_mm, units = "mm")
-  ggsave(paste0(base, ".png"), p, width = 180, height = h_mm,
-         units = "mm", dpi = DPI, bg = "white")
-  cat(sprintf("Page %d/%d: endpoints %s\n", pg, n_pages, paste(eps, collapse = ", ")))
-}
-
-write.csv(
-  group_meta,
-  file.path(PLOT_DIR, sprintf("ice_ensemble_class%s_group_counts.csv", TARGET_CLASS)),
-  row.names = FALSE
-)
-
-cat(sprintf("Done: %d page(s) written to %s (class %s = %s)\n",
-            n_pages, PLOT_DIR, TARGET_CLASS, CLASS_LABELS[TARGET_CLASS]))
 
 
 # ── 10) Imidacloprid study case 
@@ -405,77 +237,13 @@ imi_results <- imidacloprid_data |>
 library(writexl)
 write_xlsx(imi_results, "exports/imidacloprid_case_study_predictions.xlsx")
 
-# ── 10b) Publication-ready plots of the imidacloprid case study ──────────────
+# ── 10b) Case-study figure ───────────────────────────────────────────────────
+# Produced by R/models3/ice_figures.R, together with the summary table
+# exports/imidacloprid_case_study_paf25.csv used for the results text.
 
-# A) Dose-response curves: p_effect vs acute PAF per endpoint, by effect type
-p_curves <- imi_results |>
-  ggplot(aes(paf_acute, p_effect, colour = endpoint)) +
-  geom_line(linewidth = 0.5) +
-  facet_wrap(~ effect_type, nrow = 1) +
-  scale_x_continuous(labels = scales::percent,
-                     expand = expansion(mult = c(0, 0.05))) +
-  scale_y_continuous(limits = c(0, 1), expand = expansion(mult = c(0, 0.02))) +
-  scale_colour_viridis_d(option = "turbo") +
-  labs(
-    title = "Imidacloprid: predicted probability of effect across acute PAF",
-    subtitle = paste0(
-      "Ensemble prediction over the synthetic scenario grid (",
-      nrow(imidacloprid_data) / 2, " scenarios \u00d7 2 effect types)"
-    ),
-    x = "Acute PAF",
-    y = "P(effect | exposure)",
-    colour = "Endpoint",
-    tag = "A"
-  ) +
-  theme_minimal(base_size = 11) +
-  theme(
-    plot.title = element_text(face = "bold"),
-    plot.subtitle = element_text(colour = "grey30", margin = margin(b = 10)),
-    strip.text = element_text(face = "bold"),
-    legend.position = "bottom",
-    legend.title.position = "top",
-    legend.key.height = unit(3, "mm"),
-    panel.grid.minor = element_blank()
-  )
+options(ice_figures.mode = "case")
+source("R/models3/ice_figures.R")
 
-# B) Horizontal bars at PAF = 0.50, endpoints ordered by max p_effect
-p_bars <- imi_results |>
-  filter(paf_acute == 0.50) |>
-  mutate(endpoint = reorder(endpoint, p_effect, FUN = max)) |>
-  ggplot(aes(p_effect, endpoint, fill = effect_type)) +
-  geom_col(position = "dodge", width = 0.7) +
-  scale_x_continuous(limits = c(0, 1), labels = scales::percent,
-                     expand = expansion(mult = c(0, 0.05))) +
-  scale_fill_manual(values = c(direct = "#E15759", indirect = "#4E79A7")) +
-  labs(
-    title = "Imidacloprid: predicted probability of effect by endpoint",
-    subtitle = "Ensemble prediction at acute PAF = 0.50, direct vs indirect exposure",
-    x = "P(effect | exposure)",
-    y = NULL,
-    fill = "Effect type",
-    tag = "B"
-  ) +
-  theme_minimal(base_size = 11) +
-  theme(
-    plot.title = element_text(face = "bold"),
-    plot.subtitle = element_text(colour = "grey30", margin = margin(b = 10)),
-    legend.position = "top",
-    legend.justification = "left",
-    panel.grid.minor = element_blank(),
-    panel.grid.major.y = element_blank()
-  )
-
-p_curves
-p_bars
-
-ggsave("figures/imidacloprid_case_study_curves.png", p_curves,
-       width = 180, height = 90, units = "mm", dpi = 300, bg = "white")
-ggsave("figures/imidacloprid_case_study_curves.pdf", p_curves,
-       width = 180, height = 90, units = "mm")
-ggsave("figures/imidacloprid_case_study_bars.png", p_bars,
-       width = 180, height = 130, units = "mm", dpi = 300, bg = "white")
-ggsave("figures/imidacloprid_case_study_bars.pdf", p_bars,
-       width = 180, height = 130, units = "mm")
 
 
 # ── 11) Test AUC breakdown by endpoint group and pesticide type ─────────────
@@ -580,44 +348,6 @@ cat(sprintf(
   max(prevalence, 1 - prevalence), bce_baseline_bits))
 
 
-# ── 13) Effect thresholds from the mean ICE curves ──────────────────────────
-# Threshold for each endpoint x effect type: the acute PAF at which
-# the mean ICE curve (equal weight per observation) first reaches a predicted
-# probability of effect of 0.5, linearly interpolated within the crossing grid
-# interval. "n.r." (NA) if the mean curve never reaches 0.5 over the PAF range.
-
-if (!exists("ice")) ice <- readRDS(ICE_OUT)
-
-ice_thr <- ice |>
-  dplyr::filter(valid) |>
-  group_by(endpoint, effect_type, paf_grid) |>
-  summarise(prob = mean(p_2), .groups = "drop") |>
-  arrange(endpoint, effect_type, paf_grid) |>
-  group_by(endpoint, effect_type) |>
-  summarise(
-    threshold = {
-      p <- prob; g <- paf_grid
-      hit <- which(p >= 0.5 & dplyr::lag(p) < 0.5)
-      if (length(hit) == 0) NA_real_ else {
-        k <- hit[1]
-        g[k - 1] + (0.5 - p[k - 1]) / (p[k] - p[k - 1]) * (g[k] - g[k - 1])
-      }
-    },
-    max_prob = max(prob),
-    .groups = "drop"
-  )
-
-ice_thresholds <- ice_thr |>
-  select(endpoint, effect_type, threshold, max_prob) |>
-  tidyr::pivot_wider(
-    names_from = effect_type,
-    values_from = c(threshold, max_prob)
-  ) |>
-  arrange(endpoint)
-print(ice_thresholds, n = Inf)
-write.csv(ice_thresholds,
-          file.path(PLOT_DIR, "ice_ensemble_effect_thresholds.csv"),
-          row.names = FALSE)
 
 
 # ── 14) Cluster bootstrap over reference_id: all metrics ─────────────────────
