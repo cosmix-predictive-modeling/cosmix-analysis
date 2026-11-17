@@ -478,26 +478,89 @@ ggsave("figures/imidacloprid_case_study_bars.pdf", p_bars,
        width = 180, height = 130, units = "mm")
 
 
-# ── 11) Test accuracy breakdown by endpoint ─────────────────────────────────
-# Ensemble accuracy (3-class) on the test set, per endpoint that composes the
-# test set, with the number of observations used to estimate each accuracy.
+# ── 11) Test AUC breakdown by endpoint group and pesticide type ─────────────
+# ROC AUC of P(class 2) against the binarized truth (class "2" vs the rest),
+# computed within each endpoint_group and each pesticide_type of the test set,
+# with the number of observations used to estimate each.
 
-pred_te <- ensemble$predict(data_test)
-acc3 <- tapply(pred_te == data_test$effect_class, data_test$endpoint, mean)
-# Binary accuracy: "effect" (class 2) vs everything else, threshold 0.5 on p_2.
-pb    <- ifelse(probs[, "2"] > 0.5, "1", "0")
-yb    <- ifelse(as.character(data_test$effect_class) == "2", "1", "0")
-acc2  <- tapply(pb == yb, data_test$endpoint, mean)
-endpoint_breakdown <- data.frame(
-  endpoint        = names(acc3),
-  n_obs           = as.integer(table(as.character(data_test$endpoint))[names(acc3)]),
-  accuracy_3class = as.numeric(acc3),
-  accuracy_2class = as.numeric(acc2)
-)
-endpoint_breakdown <- endpoint_breakdown[order(-endpoint_breakdown$accuracy_2class), ]
+auc_of <- function(p2, yb) {
+  n1 <- sum(yb == 1); n0 <- sum(yb == 0)
+  if (n1 == 0 || n0 == 0) return(NA_real_)
+  r <- rank(p2)
+  (sum(r[yb == 1]) - n1 * (n1 + 1) / 2) / (n1 * n0)
+}
+p2_te <- probs[, "2"]
+yb01  <- as.numeric(as.character(data_test$effect_class) == "2")
+
+group_breakdown <- function(group) {
+  grp_chr <- as.character(group)
+  data.frame(
+    group = sort(unique(grp_chr)),
+    n_obs = as.integer(table(grp_chr)[sort(unique(grp_chr))]),
+    n_pos = as.integer(tapply(yb01, grp_chr, sum)[sort(unique(grp_chr))]),
+    auc   = tapply(seq_along(yb01), grp_chr, function(i) auc_of(p2_te[i], yb01[i])),
+    row.names = NULL
+  )
+}
+
+endpoint_breakdown <- group_breakdown(data_test$endpoint_group) |>
+  (\(d) d[order(-d$auc), ])()
 print(endpoint_breakdown, row.names = FALSE, digits = 3)
-cat(sprintf("Overall test accuracy: 3-class %.3f, 2-class %.3f (n = %d)\n",
-            mean(pred_te == data_test$effect_class), mean(pb == yb), nrow(data_test)))
+
+pesticide_breakdown <- group_breakdown(data_test$pesticide_type) |>
+  (\(d) d[order(-d$auc), ])()
+print(pesticide_breakdown, row.names = FALSE, digits = 3)
+
+# ── 11b) Word tables of the breakdowns ───────────────────────────────────────
+# Two flextables (endpoint group / pesticide type) in a standalone .docx, in
+# the same style as the tables of cosmix_main.docx: Times New Roman 12, bold
+# header, centered non-first columns, caption above each table.
+box::use(
+  officer[read_docx, body_add_fpar, fp_text, fp_par, fpar, ftext],
+  flextable[flextable, set_table_properties, colformat_double,
+            body_add_flextable, font, fontsize, bold, align, padding, line_spacing]
+)
+
+fmt_breakdown <- function(d, first_label) {
+  names(d)[1] <- first_label
+  flextable(d) |>
+    set_table_properties(layout = "autofit") |>
+    colformat_double(j = "auc", digits = 3) |>
+    font(fontname = "Times New Roman", part = "all") |>
+    fontsize(size = 12, part = "all") |>
+    bold(part = "header") |>
+    align(align = "center", j = 2:4, part = "all") |>
+    padding(padding = 4, part = "all") |>
+    line_spacing(space = 1, part = "all")
+}
+
+TNR <- fp_text(font.family = "Times New Roman", font.size = 12)
+par <- function(..., center = FALSE) {
+  doc <<- body_add_fpar(doc,
+    fpar(ftext(paste(..., collapse = ""), TNR),
+         fp_p = if (center) fp_par(text.align = "center") else fp_par()))
+}
+
+doc <- read_docx()
+par("Table 1. ROC AUC of the predicted probability of a clear effect (class 2) ",
+    "on the test set, computed within each endpoint group, with the number of ",
+    "observations and the number of positive (class 2) cases per group.",
+    center = TRUE)
+doc <- body_add_flextable(
+  doc, fmt_breakdown(endpoint_breakdown, "Endpoint group"))
+par("")
+par("Table 2. ROC AUC of the predicted probability of a clear effect (class 2) ",
+    "on the test set, computed within each pesticide type, with the number of ",
+    "observations and the number of positive (class 2) cases per group.",
+    center = TRUE)
+doc <- body_add_flextable(
+  doc, fmt_breakdown(pesticide_breakdown, "Pesticide type"))
+
+TAB_DIR <- "exports/tables"
+BRK_OUT <- file.path(TAB_DIR, sprintf("ensemble_breakdown_%s.docx",
+                                      format(Sys.Date(), "%Y%m%d")))
+print(doc, target = BRK_OUT)
+cat("Saved", BRK_OUT, "\n")
 
 
 # ── 12) Deep dive: indirect effect (binary framework) ───────────────────────
@@ -555,3 +618,173 @@ print(ice_thresholds, n = Inf)
 write.csv(ice_thresholds,
           file.path(PLOT_DIR, "ice_ensemble_effect_thresholds.csv"),
           row.names = FALSE)
+
+
+# ── 14) Cluster bootstrap over reference_id: all metrics ─────────────────────
+#
+# The test cases are not independent: several observations share the same
+# source study (reference_id). Simple comparisons assume independence and are
+# therefore anticonservative. Here every metric is compared with a *cluster*
+# bootstrap: in each replicate, references are resampled with replacement and
+# each metric is recomputed from all test cases of the sampled references (for
+# the training accuracy, train references are resampled and predictions are
+# recomputed on their cases). B = 10,000 replicates; percentile 95% CIs for the
+# pairwise differences; two-sided bootstrap p-value = 2 * min(mean(diff <= 0),
+# mean(diff >= 0)).
+#
+# This section is self-contained: it recomputes the test predictions of every
+# member plus the ensemble and derives the results table from the same
+# predictions (the standalone version previously reused a precomputed results
+# table from an upstream script, no longer part of the pipeline).
+
+box::use(cosmix.data[cosmix_cases])
+# Recover the reference_id of each test row: preprocess() drops it, but the
+# split (seed 840) is deterministic and preserves row order (verified against
+# the transformed columns of cosmix$data_test).
+split_env <- new.env(parent = globalenv())
+eval(parse(text = paste(readLines("R/cosmix/data/split.R"), collapse = "\n")),
+     envir = split_env)
+test_raw <- split_env$split(cosmix_cases)$test
+stopifnot(nrow(test_raw) == nrow(data_test))
+ref_test <- test_raw$reference_id
+
+mods <- c("glmnet", "knn", "nnet", "catboost", "rf", "ensemble")
+probs_all <- list(
+  glmnet   = proba_glmnet(data_test),
+  knn      = proba_knn(data_test),
+  nnet     = proba_nnet(data_test),
+  catboost = proba_catboost(data_test),
+  rf       = proba_rf(data_test),
+  ensemble = probs   # already computed at the top of the evaluation section
+)
+stopifnot(all(vapply(probs_all, function(P) identical(colnames(P), y_levels),
+                     logical(1))))
+
+bycol <- function(X, f) sapply(seq_len(ncol(X)), function(j) f(X[, j]))
+y_idx   <- match(as.character(data_test$effect_class), y_levels)
+yb01    <- as.numeric(as.character(data_test$effect_class) == "2")
+is_dir  <- data_test$effect_type == "direct"
+
+# ── Per-case, per-model quantities ───────────────────────────────────────────
+correct3 <- sapply(probs_all, function(P) as.numeric(max.col(P) == y_idx))
+correct2 <- sapply(probs_all, function(P) as.numeric((P[, "2"] > 0.5) == yb01))
+p2_all    <- sapply(probs_all, function(P) P[, "2"])
+preds_bin <- bycol(p2_all, \(p) as.numeric(p > 0.5))
+blosses   <- bycol(p2_all, \(p) {
+  p <- pmin(pmax(p, 1e-15), 1 - 1e-15)
+  -(yb01 * log2(p) + (1 - yb01) * log2(1 - p))
+})
+tp_c <- bycol(preds_bin, \(pb) as.numeric(pb == 1 & yb01 == 1))
+fp_c <- bycol(preds_bin, \(pb) as.numeric(pb == 1 & yb01 == 0))
+fn_c <- bycol(preds_bin, \(pb) as.numeric(pb == 0 & yb01 == 1))
+
+# Point-estimate AUC of P(class 2) against the binarized truth (Mann-Whitney U)
+auc_of <- function(p2, yb) {
+  n1 <- sum(yb == 1); n0 <- sum(yb == 0)
+  if (n1 == 0 || n0 == 0) return(NA_real_)
+  r <- rank(p2)
+  (sum(r[yb == 1]) - n1 * (n1 + 1) / 2) / (n1 * n0)
+}
+
+# Training predictions (all six members) for acc_3_train
+probs_train <- list(
+  glmnet   = proba_glmnet(data_train),
+  knn      = proba_knn(data_train),
+  nnet     = proba_nnet(data_train),
+  catboost = proba_catboost(data_train),
+  rf       = proba_rf(data_train),
+  ensemble = ensemble$predict_proba(data_train)
+)
+correct3_tr <- sapply(probs_train, function(P) as.numeric(max.col(P) == match(
+  as.character(data_train$effect_class), y_levels)))
+
+# ── Point estimates and results table ────────────────────────────────────────
+point <- list(
+  acc_3 = colMeans(correct3), acc_3_train = colMeans(correct3_tr),
+  acc_2 = colMeans(correct2),
+  acc_2_dir = colMeans(correct2[ is_dir, ]), acc_2_ind = colMeans(correct2[!is_dir, ]),
+  precision = colSums(tp_c) / (colSums(tp_c) + colSums(fp_c)),
+  recall    = colSums(tp_c) / (colSums(tp_c) + colSums(fn_c)),
+  f1 = colSums(tp_c) / (colSums(tp_c) + 0.5 * (colSums(fp_c) + colSums(fn_c))),
+  ce_bits = colMeans(blosses),
+  auc = sapply(seq_along(mods), function(j) auc_of(p2_all[, j], yb01))
+)
+for (nm in names(point)) names(point[[nm]]) <- mods
+results <- data.frame(model = mods, point)
+print(results, row.names = FALSE, digits = 3)
+
+# ── Per-reference aggregates ─────────────────────────────────────────────────
+r_idx  <- match(ref_test, ref_ids <- unique(ref_test))
+n_r    <- rowsum(rep(1, length(r_idx)), r_idx)[, 1]
+agg_by_ref <- function(v) rowsum(v, r_idx)                  # [R x k] ref sums
+ref_tr   <- cosmix$data_train_raw$reference_id
+r_idx_tr <- match(ref_tr, unique(ref_tr))
+n_r_tr   <- rowsum(rep(1, length(r_idx_tr)), r_idx_tr)[, 1]
+
+# ── Replicate metrics ────────────────────────────────────────────────────────
+set.seed(7412)
+B    <- 1e4
+C    <- stats::rmultinom(B, length(ref_ids),  rep(1 / length(ref_ids),  length(ref_ids)))
+C_tr <- stats::rmultinom(B, length(unique(ref_tr)), rep(1 / length(unique(ref_tr)), length(unique(ref_tr))))
+wsum <- function(S, Ct) as.matrix(t(Ct) %*% S)               # [B x k]
+safe_div <- function(a, b) { b <- as.vector(b); b[b == 0] <- NA; a / b }
+
+acc3_r   <- safe_div(wsum(agg_by_ref(correct3), C), wsum(n_r, C))
+acc2_r   <- safe_div(wsum(agg_by_ref(correct2), C), wsum(n_r, C))
+acc2d_r  <- safe_div(wsum(agg_by_ref(correct2 *  is_dir), C), wsum(agg_by_ref(as.numeric( is_dir)), C))
+acc2i_r  <- safe_div(wsum(agg_by_ref(correct2 * !is_dir), C), wsum(agg_by_ref(as.numeric(!is_dir)), C))
+ce_r     <- safe_div(wsum(agg_by_ref(blosses), C), wsum(n_r, C))
+acc3tr_r <- safe_div(wsum(rowsum(correct3_tr, r_idx_tr), C_tr), wsum(n_r_tr, C_tr))
+prec_r   <- safe_div(wsum(agg_by_ref(tp_c), C), wsum(agg_by_ref(tp_c), C) + wsum(agg_by_ref(fp_c), C))
+rec_r    <- safe_div(wsum(agg_by_ref(tp_c), C), wsum(agg_by_ref(tp_c), C) + wsum(agg_by_ref(fn_c), C))
+f1_r     <- safe_div(2 * wsum(agg_by_ref(tp_c), C),
+                     2 * wsum(agg_by_ref(tp_c), C) + wsum(agg_by_ref(fp_c), C) + wsum(agg_by_ref(fn_c), C))
+
+# AUC cannot be written as a per-observation sum, so it is recomputed from
+# scratch within each replicate on the pooled cases of the sampled references.
+ref_rows <- split(seq_along(r_idx), r_idx)
+auc_r    <- matrix(NA_real_, B, length(mods), dimnames = list(NULL, mods))
+for (b in seq_len(B)) {
+  rows <- unlist(ref_rows[rep(seq_along(ref_rows), C[, b])], use.names = FALSE)
+  yb_b <- yb01[rows]
+  for (j in seq_along(mods)) auc_r[b, j] <- auc_of(p2_all[rows, j], yb_b)
+}
+
+boot_tables <- list(acc_3 = acc3_r, acc_3_train = acc3tr_r, acc_2 = acc2_r,
+                    acc_2_dir = acc2d_r, acc_2_ind = acc2i_r, precision = prec_r,
+                    recall = rec_r, f1 = f1_r, auc = auc_r, ce_bits = ce_r)
+for (nm in names(boot_tables)) colnames(boot_tables[[nm]]) <- mods
+
+lower_better <- c("ce_bits")
+
+# ── Pairwise comparisons ─────────────────────────────────────────────────────
+all_pairs <- combn(mods, 2, simplify = FALSE)
+rows_grid <- tidyr::expand_grid(metric = names(boot_tables), i = seq_along(all_pairs)) |>
+  dplyr::mutate(m1 = sapply(all_pairs[i], `[`, 1), m2 = sapply(all_pairs[i], `[`, 2))
+res_boot <- do.call(rbind, lapply(seq_len(nrow(rows_grid)), function(k) {
+  M <- boot_tables[[rows_grid$metric[k]]]
+  x <- M[, rows_grid$m1[k]] - M[, rows_grid$m2[k]]
+  x <- x[!is.na(x)]
+  tibble::tibble(
+    metric = rows_grid$metric[k], m1 = rows_grid$m1[k], m2 = rows_grid$m2[k],
+    v1 = results[[rows_grid$metric[k]]][match(rows_grid$m1[k], results$model)],
+    v2 = results[[rows_grid$metric[k]]][match(rows_grid$m2[k], results$model)],
+    conf_low  = quantile(x, 0.025),
+    conf_high = quantile(x, 0.975),
+    p_value   = min(1, 2 * min(mean(x <= 0), mean(x >= 0)))
+  )
+})) |>
+  dplyr::mutate(diff = v1 - v2, .after = v2) |>
+  dplyr::mutate(significant = p_value < 0.05)
+
+# ── Best-model summary: best model of each metric vs every other ────────────
+best_mod <- sapply(names(boot_tables), function(m) {
+  v <- point[[m]]
+  names(v)[if (m %in% lower_better) which.min(v) else which.max(v)]
+})
+best_model_table <- res_boot |>
+  dplyr::filter(m1 == best_mod[metric] | m2 == best_mod[metric]) |>
+  dplyr::mutate(best = best_mod[metric], opponent = ifelse(m1 == best, m2, m1)) |>
+  dplyr::select(metric, best, opponent, p_value, significant)
+best_model_wide <- tidyr::pivot_wider(
+  best_model_table, names_from = opponent, values_from = c(p_value, significant))
