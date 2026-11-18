@@ -1,4 +1,4 @@
-# EDA for Section 3.1 of the paper (Results).
+# EDA for the supporting material of the paper.
 #
 # Analyses:
 #   1. Composition of the full dataset (train + test): horizontal bar charts
@@ -8,11 +8,11 @@
 #      kernel density curves (geom_density), each integrating to 1.
 #
 # Output:
-#   figures/results_3_1_bar_endpoint_{pdf,png}
-#   figures/results_3_1_bar_pesticide_{pdf,png}
-#   figures/results_3_1_paf_acute_density_{pdf,png}
-#   exports/tables/results_3_1_effect_class_table_{csv,docx}
-#   exports/tables/results_3_1_composition_counts.csv
+#   figures/eda_supporting_bar_endpoint_{pdf,png}
+#   figures/eda_supporting_bar_pesticide_{pdf,png}
+#   figures/eda_supporting_paf_acute_density_{pdf,png}
+#   exports/tables/eda_supporting_effect_class_table_{csv,docx}
+#   exports/tables/eda_supporting_composition_counts.csv
 
 STAMP   <- format(Sys.Date(), "%Y%m%d")
 FIG_DIR <- "figures"
@@ -100,9 +100,9 @@ bar_plot <- function(var, x_title, fname, n_top = Inf, width = 6.5, height = 5.5
 }
 
 p_endpoint  <- bar_plot("endpoint", "Number of observations",
-                        "results_3_1_bar_endpoint", height = 5)
+                        "eda_supporting_bar_endpoint", height = 5)
 p_pesticide <- bar_plot("pesticide", "Number of observations",
-                        "results_3_1_bar_pesticide", n_top = 25, height = 7)
+                        "eda_supporting_bar_pesticide", n_top = 25, height = 7)
 
 # CSV of the underlying counts
 comp_tab <- bind_rows(
@@ -110,7 +110,7 @@ comp_tab <- bind_rows(
   count(combo, pesticide, name = "n_obs") |> mutate(variable = "pesticide")
 ) |>
   mutate(share = n_obs / sum(n_obs), .by = variable)
-comp_csv <- file.path(TAB_DIR, sprintf("results_3_1_composition_counts_%s.csv", STAMP))
+comp_csv <- file.path(TAB_DIR, sprintf("eda_supporting_composition_counts_%s.csv", STAMP))
 write.csv(comp_tab, comp_csv, row.names = FALSE)
 
 # ── 2. Effect-type x effect-class table (training set only) ──────────────────
@@ -128,7 +128,7 @@ eff_tab <- bind_rows(eff_tab,
   arrange(desc(effect_type == "Total"), desc(effect_type == "Direct"))
 
 print(eff_tab)
-eff_csv <- file.path(TAB_DIR, sprintf("results_3_1_effect_class_table_%s.csv", STAMP))
+eff_csv <- file.path(TAB_DIR, sprintf("eda_supporting_effect_class_table_%s.csv", STAMP))
 write.csv(eff_tab, eff_csv, row.names = FALSE)
 
 # ── 3. paf_acute density by class (training set only) ────────────────────────
@@ -152,11 +152,11 @@ p_paf <- ggplot(paf_df, aes(paf_acute, fill = class, colour = class)) +
   theme_classic(base_size = 12, base_family = "serif") +
   theme(axis.text = element_text(colour = "black"),
         legend.position = "inside", legend.position.inside = c(0.8, 0.8))
-ggsave(file.path(FIG_DIR, "results_3_1_paf_acute_density.png"), p_paf,
+ggsave(file.path(FIG_DIR, "eda_supporting_paf_acute_density.png"), p_paf,
        width = 6.5, height = 4, dpi = 600)
-ggsave(file.path(FIG_DIR, "results_3_1_paf_acute_density.pdf"), p_paf,
+ggsave(file.path(FIG_DIR, "eda_supporting_paf_acute_density.pdf"), p_paf,
        width = 6.5, height = 4, device = cairo_pdf)
-# ── Word document for Section 3.1 ─────────────────────────────────────────────
+# ── Word document for the supporting material ────────────────────────────────
 # All paragraphs are built with fpar/ftext and Times New Roman 12 so that no
 # style other than Normal is applied.
 box::use(
@@ -174,8 +174,8 @@ par <- function(..., center = FALSE) {
 
 doc <- read_docx()
 
-# 3.1 Title (Normal style, regular paragraph)
-par("3.1 Dataset composition and class distribution")
+# Title (Normal style, regular paragraph)
+par("Dataset composition and class distribution")
 
 n_all    <- nrow(combo)
 n_train  <- nrow(train_raw)
@@ -208,13 +208,13 @@ par("The number of observations is unevenly distributed across endpoints. ",
 par("Figure 1. Number of observations per endpoint in the combined training ",
     "and test dataset (n = ", n_all, "). Labels report counts and percentages ",
     "of the total.", center = TRUE)
-doc <- body_add_img(doc, src = file.path(FIG_DIR, "results_3_1_bar_endpoint.png"),
+doc <- body_add_img(doc, src = file.path(FIG_DIR, "eda_supporting_bar_endpoint.png"),
                     width = 6.5, height = 5)
 par("Figure 2. Number of observations per pesticide in the combined training ",
     "and test dataset (n = ", n_all, "). The 25 most represented pesticides ",
     "are shown; the remaining ", n_pest - 25, " are aggregated in \u201cOther\u201d. ",
     "Labels report counts and percentages of the total.", center = TRUE)
-doc <- body_add_img(doc, src = file.path(FIG_DIR, "results_3_1_bar_pesticide.png"),
+doc <- body_add_img(doc, src = file.path(FIG_DIR, "eda_supporting_bar_pesticide.png"),
                     width = 6.5, height = 7)
 
 # Effect-type x effect-class table (training only)
@@ -250,13 +250,13 @@ par("Figure 3. Kernel density estimates of paf_acute in the training set by ",
     "normalised to unit area. Observations ",
     "with missing paf_acute (", sum(is.na(paf_train)), ") are excluded.",
     center = TRUE)
-doc <- body_add_img(doc, src = file.path(FIG_DIR, "results_3_1_paf_acute_density.png"),
+doc <- body_add_img(doc, src = file.path(FIG_DIR, "eda_supporting_paf_acute_density.png"),
                     width = 6.5, height = 4)
 
-docx_path <- file.path(TAB_DIR, sprintf("results_3_1_%s.docx", STAMP))
+docx_path <- file.path(TAB_DIR, sprintf("eda_supporting_%s.docx", STAMP))
 print(doc, docx_path)
 
 cat("\nWritten:\n", comp_csv, "\n", eff_csv, "\n", docx_path, "\n",
-    file.path(FIG_DIR, "results_3_1_bar_endpoint.png"), "\n",
-    file.path(FIG_DIR, "results_3_1_bar_pesticide.png"), "\n",
-    file.path(FIG_DIR, "results_3_1_paf_acute_density.png"), "\n", sep = "")
+    file.path(FIG_DIR, "eda_supporting_bar_endpoint.png"), "\n",
+    file.path(FIG_DIR, "eda_supporting_bar_pesticide.png"), "\n",
+    file.path(FIG_DIR, "eda_supporting_paf_acute_density.png"), "\n", sep = "")
