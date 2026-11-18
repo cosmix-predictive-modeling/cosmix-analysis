@@ -1,4 +1,4 @@
-source("R/models3/ensemble_setup.R")
+source("R/analyses/ensemble_setup.R")
 
 # ── Evaluation ────────────────────────────────────────────────────────────────
 # The test set is used from here on, and only here.
@@ -15,7 +15,7 @@ cosmix$evaluation$evaluate_predictions(probs[!idx_direct, ], y[!idx_direct])
 
 
 # ── 8) Permutation importance ────────────────────────────────────────────────
-# Same procedure as models3/catboost.R, section 13, applied to the ensemble:
+# Same procedure as analyses/catboost.R, section 13, applied to the ensemble:
 # accuracy drop when a feature is randomly shuffled in the test set. Shuffling
 # a feature also shuffles all features nested within it (less granular
 # encodings, see cosmix$permute_feature) with the same permutation.
