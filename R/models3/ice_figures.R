@@ -1,4 +1,4 @@
-# ── ICE figures for the manuscript (main + supporting + case study) ──────────
+9# ── ICE figures for the manuscript (main + supporting + case study) ──────────
 # Generates the final ICE figures from the ensemble ICE predictions:
 #   1 main figure: 6 selected endpoints x 3 pesticide types
 #   6 supporting figures: endpoints grouped as in Section 2.1 of the manuscript
