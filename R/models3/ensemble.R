@@ -100,8 +100,9 @@ ggsave("figures/ensemble_permutation_importance.pdf", p_perm,
 # train+test reference set, class probabilities are predicted while varying
 # the acute PAF (paf_acute, itself a fraction bounded in [0, 1]) over a
 # common grid in [0, 1]; all other predictors are held at their observed
-# values. Output: exports/ice_ensemble_predictions_<STAMP>.rds and faceted
-# figures in exports/ice_figures_ensemble.
+# values. Output: exports/ice_ensemble_predictions_<STAMP>.rds and the
+# manuscript figures in figures/ (main panel, supporting S1-S6 and the
+# imidacloprid case-study figure).
 
 # --------------------- 9a) Reference set (train + test) ---------------------
 # Pool train and test, group by every predictor except the concentration
