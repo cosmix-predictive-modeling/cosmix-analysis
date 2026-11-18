@@ -57,6 +57,9 @@ proba_catboost <- function(df) {
   prepared <- cosmix$models$catboost$prepare_data(
     df, y_col, x_cols, factor_levels = catboost_factor_levels
   )
+  # predict_proba_catboost labels the columns with levels(y); force the full
+  # y_levels so the helper also works with a constant dummy y (case study).
+  prepared$y <- factor(prepared$y, levels = y_levels)
   pool <- cosmix$models$catboost$make_pool(prepared[, x_cols], prepared$y)
   p <- cosmix$models$catboost$predict_proba_catboost(catboost_mod, pool, prepared$y)
   p[, y_levels, drop = FALSE]
