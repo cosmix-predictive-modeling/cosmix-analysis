@@ -222,6 +222,40 @@ write_xlsx(imi_results, "exports/imidacloprid_case_study_predictions.xlsx")
 
 
 
+# ── 10c) Chlorpyrifos study case ─────────────────────────────────────────────
+# Same setup as section 10, with the first chlorpyrifos example in data_train.
+
+chlorpyrifos_data <- data_train |>
+  filter(pesticide == "chlorpyrifos") |>
+  slice(1) |>  # Verified that this is representative
+  select(-c(paf_acute, endpoint, endpoint_group, effect_class, effect_type)) |>
+  cross_join( unique(select(data_train, endpoint, endpoint_group)) ) |>
+  cross_join(tibble(paf_acute = seq(from = 0, to = 1, by = 0.01))) |>
+  # The models need effect_type; chlorpyrifos is predicted under both
+  # direct and indirect exposure. effect_class is a 3-level dummy (only
+  # consumed by prepare_data, never by the predictors).
+  mutate(effect_class = factor("0", levels = y_levels)) |>
+  cross_join(tibble(effect_type = c("direct", "indirect")))
+
+P_chl <- ensemble$predict_proba(chlorpyrifos_data)
+
+chl_results <- chlorpyrifos_data |>
+  select(-effect_class) |>
+  mutate(
+    p_class0        = P_chl[, "0"],
+    p_class1        = P_chl[, "1"],
+    p_effect        = P_chl[, "2"],
+    predicted_class = y_levels[max.col(P_chl, ties.method = "first")]
+  )
+
+write_xlsx(chl_results, "exports/chlorpyrifos_case_study_predictions.xlsx")
+
+# ── 10d) Chlorpyrifos case-study figure ──────────────────────────────────────
+# Produced by section 15 (make_case_figure), together with the summary table
+# exports/chlorpyrifos_case_study_paf25.csv used for the results text.
+
+
+
 # ── 11) Test AUC breakdown by endpoint group and pesticide type ─────────────
 # ROC AUC of P(class 2) against the binarized truth (class "2" vs the rest),
 # computed within each endpoint_group and each pesticide_type of the test set,
@@ -493,12 +527,14 @@ best_model_wide <- tidyr::pivot_wider(
 # Generates the final ICE figures from the ensemble ICE predictions:
 #   1 main figure: 6 selected endpoints x 3 pesticide types
 #   6 supporting figures: endpoints grouped as in Section 2.1 of the manuscript
-#   1 imidacloprid case-study figure: stacked class probabilities at acute
-#     PAF = 0.25, endpoints ordered as agreed with the supervisor
+#   2 case-study figures (imidacloprid and chlorpyrifos): stacked class
+#     probabilities at acute PAF = 0.25, endpoints ordered as agreed with the
+#     supervisor
 # Terminology: effect_type direct/indirect is displayed as decrease/increase.
 # Self-contained: uses the in-memory `ice` table (section 9) if present,
 # otherwise loads the latest exports/ice_ensemble_predictions_<STAMP>.rds.
-# The case-study figure requires `imi_results` (section 10).
+# Each case-study figure requires the corresponding `*_results` table
+# (sections 10 and 10c).
 
 library(tidyr)
 
@@ -694,18 +730,21 @@ make_ice_figures <- function() {
   }
 }
 
-# --------------------- Imidacloprid case-study figure ------------------------
-# Requires `imi_results` (section 10); it is always available at this point of
-# the script since the case study is computed before this section runs.
+# ------------------------- Case-study figures --------------------------------
+# One figure per case-study pesticide. Requires the corresponding
+# `*_results` table (section 10 for imidacloprid, 10c for chlorpyrifos);
+# they are always available at this point of the script since the case
+# studies are computed before this section runs.
 
-make_case_figure <- function() {
+make_case_figure <- function(case_results, pesticide_name) {
 
-  if (!exists("imi_results", envir = globalenv())) {
-    stop("imi_results not found: run section 10 first before producing the ",
-         "case-study figure.")
+  results_name <- deparse(substitute(case_results))
+  if (!exists(results_name, envir = globalenv())) {
+    stop(results_name, " not found: run the corresponding case-study ",
+         "section first before producing the figure.")
   }
 
-  imi_lab <- imi_results |>
+  case_lab <- case_results |>
     mutate(endpoint = factor(unname(END_LABELS[endpoint]),
                              levels = rev(unname(END_LABELS[CASE_ORDER]))),
            effect_type = factor(effect_type, levels = EFFECT_LEVELS)) |>
@@ -719,7 +758,7 @@ make_case_figure <- function() {
                 .default = "Severe effect"),
       levels = c("No effect", "Slight effect", "Severe effect")))
 
-  p_case <- ggplot(imi_lab, aes(prob, endpoint, fill = class)) +
+  p_case <- ggplot(case_lab, aes(prob, endpoint, fill = class)) +
     geom_col(width = 0.75, colour = "grey25", linewidth = 0.1) +
     facet_grid(. ~ effect_type, labeller = labeller(
       effect_type = EFFECT_LABELS)) +
@@ -737,19 +776,22 @@ make_case_figure <- function() {
       legend.title = element_text(size = 9)
     )
 
-  save_fig(p_case, "imidacloprid_case_study_paf25", width = 180, height = 200)
+  save_fig(p_case, paste0(pesticide_name, "_case_study_paf25"),
+           width = 180, height = 200)
 
   # Case-study numbers at acute PAF = 0.25 for the results text
-  cat("\n--- Case study at acute PAF = 0.25 ---\n")
-  imi_tab <- imi_results |>
+  cat("\n--- Case study at acute PAF = 0.25:", pesticide_name, "---\n")
+  case_tab <- case_results |>
     filter(abs(paf_acute - 0.25) < 1e-9) |>
     mutate(endpoint = unname(END_LABELS[endpoint])) |>
     arrange(match(endpoint, unname(END_LABELS[CASE_ORDER]))) |>
     select(endpoint, effect_type, p_class0, p_class1, p_effect)
-  print(as.data.frame(imi_tab), digits = 2, row.names = FALSE)
-  write.csv(imi_tab, file.path("exports", "imidacloprid_case_study_paf25.csv"),
+  print(as.data.frame(case_tab), digits = 2, row.names = FALSE)
+  write.csv(case_tab,
+            file.path("exports", paste0(pesticide_name, "_case_study_paf25.csv")),
             row.names = FALSE)
 }
 
 make_ice_figures()
-make_case_figure()
+make_case_figure(imi_results, "imidacloprid")
+make_case_figure(chl_results, "chlorpyrifos")
