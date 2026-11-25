@@ -12,3 +12,4 @@ Once the environment is synced with the lockfile, `renv::status()` should report
 - **`R/analyses/`** — scripts to fit and evaluate all models presented in the paper, including the baselines, and to reproduce the exploratory data analysis (EDA) reported in the Supporting Material.
 - **`R/setup.R`** — script to install additional dependencies that renv does not install directly.
 - **`exports/`** — serialized versions of the fitted models.
+- **`manuscript/`** — paper materials: figures in `manuscript/figures/`, case-study predictions and tables in `manuscript/exports/`.

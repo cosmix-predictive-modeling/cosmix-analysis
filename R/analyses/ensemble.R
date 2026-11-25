@@ -88,9 +88,9 @@ p_perm <- ggplot(perm_sum, aes(mean_drop, label)) +
   )
 p_perm
 
-ggsave("figures/ensemble_permutation_importance.png", p_perm,
+ggsave("manuscript/figures/ensemble_permutation_importance.png", p_perm,
        width = 175, height = 110, units = "mm", dpi = 300, bg = "white")
-ggsave("figures/ensemble_permutation_importance.pdf", p_perm,
+ggsave("manuscript/figures/ensemble_permutation_importance.pdf", p_perm,
        width = 175, height = 110, units = "mm")
 
 
@@ -101,7 +101,7 @@ ggsave("figures/ensemble_permutation_importance.pdf", p_perm,
 # the acute PAF (paf_acute, itself a fraction bounded in [0, 1]) over a
 # common grid in [0, 1]; all other predictors are held at their observed
 # values. Output: exports/ice_ensemble_predictions_<STAMP>.rds and the
-# manuscript figures in figures/ (main panel, supporting S1-S6 and the
+# manuscript figures in manuscript/figures/ (main panel, supporting S1-S6 and the
 # imidacloprid case-study figure).
 
 # --------------------- 9a) Reference set (train + test) ---------------------
@@ -218,7 +218,7 @@ write_xlsx(imi_results, "exports/imidacloprid_case_study_predictions.xlsx")
 
 # ── 10b) Case-study figure ───────────────────────────────────────────────────
 # Produced by section 15 at the end of this script, together with the summary
-# table exports/imidacloprid_case_study_paf25.csv used for the results text.
+# table manuscript/exports/imidacloprid_case_study_paf25.csv used for the results text.
 
 
 
@@ -252,7 +252,7 @@ write_xlsx(chl_results, "exports/chlorpyrifos_case_study_predictions.xlsx")
 
 # ── 10d) Chlorpyrifos case-study figure ──────────────────────────────────────
 # Produced by section 15 (make_case_figure), together with the summary table
-# exports/chlorpyrifos_case_study_paf25.csv used for the results text.
+# manuscript/exports/chlorpyrifos_case_study_paf25.csv used for the results text.
 
 
 
@@ -334,7 +334,7 @@ par("Table 2. ROC AUC of the predicted probability of a clear effect (class 2) "
 doc <- body_add_flextable(
   doc, fmt_breakdown(pesticide_breakdown, "Pesticide type"))
 
-TAB_DIR <- "exports/tables"
+TAB_DIR <- "manuscript/exports/tables"
 BRK_OUT <- file.path(TAB_DIR, sprintf("ensemble_breakdown_%s.docx",
                                       format(Sys.Date(), "%Y%m%d")))
 print(doc, target = BRK_OUT)
@@ -538,7 +538,7 @@ best_model_wide <- tidyr::pivot_wider(
 
 library(tidyr)
 
-FIG_DIR <- "figures"
+FIG_DIR <- "manuscript/figures"
 if (!dir.exists(FIG_DIR)) dir.create(FIG_DIR)
 DPI <- 300
 
@@ -821,7 +821,7 @@ make_case_figure <- function(case_results, pesticide_name) {
     select(endpoint, effect_type, p_class0, p_class1, p_effect)
   print(as.data.frame(case_tab), digits = 2, row.names = FALSE)
   write.csv(case_tab,
-            file.path("exports", paste0(pesticide_name, "_case_study_paf25.csv")),
+            file.path("manuscript/exports", paste0(pesticide_name, "_case_study_paf25.csv")),
             row.names = FALSE)
 }
 

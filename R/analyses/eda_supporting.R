@@ -8,15 +8,15 @@
 #      kernel density curves (geom_density), each integrating to 1.
 #
 # Output:
-#   figures/eda_supporting_bar_endpoint_{pdf,png}
-#   figures/eda_supporting_bar_pesticide_{pdf,png}
-#   figures/eda_supporting_paf_acute_density_{pdf,png}
-#   exports/tables/eda_supporting_effect_class_table_{csv,docx}
-#   exports/tables/eda_supporting_composition_counts.csv
+#   manuscript/figures/eda_supporting_bar_endpoint_{pdf,png}
+#   manuscript/figures/eda_supporting_bar_pesticide_{pdf,png}
+#   manuscript/figures/eda_supporting_paf_acute_density_{pdf,png}
+#   manuscript/exports/tables/eda_supporting_effect_class_table_{csv,docx}
+#   manuscript/exports/tables/eda_supporting_composition_counts.csv
 
 STAMP   <- format(Sys.Date(), "%Y%m%d")
-FIG_DIR <- "figures"
-TAB_DIR <- "exports/tables"
+FIG_DIR <- "manuscript/figures"
+TAB_DIR <- "manuscript/exports/tables"
 dir.create(TAB_DIR, recursive = TRUE, showWarnings = FALSE)
 
 box::use(
