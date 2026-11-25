@@ -575,9 +575,9 @@ CASE_ORDER <- c("oxygen", "ph", "nutrients", "decomposition", "clorophyll_a",
                 "fish_and_tadpoles")
 stopifnot(length(CASE_ORDER) == 19L, setequal(CASE_ORDER, names(END_LABELS)))
 
-# Community-level endpoints: under direct effects (Decrease) the model makes a
-# formal prediction, but only the increase case is biologically relevant.
-# In the case-study figures these Decrease bars are replaced by a grey
+# Community-level endpoints: under indirect effects (Increase) the model makes
+# a formal prediction, but only the decrease case is biologically relevant.
+# In the case-study figures these Increase bars are replaced by a grey
 # "not biologically relevant" band (kept for row alignment across panels).
 COMMUNITY_EPS <- c("phytoplankton_comm", "zooplankton_comm",
                    "macroinvertebrates_comm")
@@ -765,14 +765,14 @@ make_case_figure <- function(case_results, pesticide_name) {
                 .default = "Severe effect"),
       levels = c("No effect", "Slight effect", "Severe effect")))
 
-  # Replace the biologically irrelevant Decrease bars of the community
+  # Replace the biologically irrelevant Increase bars of the community
   # endpoints by a grey band with a note (rows kept for panel alignment).
   # The y scale gets explicit limits: layer-specific data (e.g. geom_text,
   # which only contains the community endpoints) would otherwise reorder the
   # axis, since unused levels are dropped per layer during scale training.
   excl_rows <- case_lab |>
     filter(endpoint %in% unname(END_LABELS[COMMUNITY_EPS]),
-           effect_type == "direct") |>
+           effect_type == "indirect") |>
     distinct(endpoint, effect_type)
   case_bars <- case_lab |>
     dplyr::anti_join(excl_rows, by = c("endpoint", "effect_type"))
