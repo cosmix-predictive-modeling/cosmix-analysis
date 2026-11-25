@@ -1,5 +1,7 @@
 # COSMIX
 
+This repository contains the scripts used for the analyses of the paper *"Predicting pesticide effects on freshwater ecosystems using machine learning and micro- and mesocosm data"* (Gherardi et al.).
+
 This project uses [renv](https://rstudio.github.io/renv/) to manage R dependencies and make the analyses fully reproducible: all models presented in the paper can be re-run in a consistent environment.
 
 Once the environment is synced with the lockfile, `renv::status()` should report **No issues found**.
