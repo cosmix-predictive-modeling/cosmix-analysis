@@ -575,6 +575,13 @@ CASE_ORDER <- c("oxygen", "ph", "nutrients", "decomposition", "clorophyll_a",
                 "fish_and_tadpoles")
 stopifnot(length(CASE_ORDER) == 19L, setequal(CASE_ORDER, names(END_LABELS)))
 
+# Community-level endpoints: under direct effects (Decrease) the model makes a
+# formal prediction, but only the increase case is biologically relevant.
+# In the case-study figures these Decrease bars are replaced by a grey
+# "not biologically relevant" band (kept for row alignment across panels).
+COMMUNITY_EPS <- c("phytoplankton_comm", "zooplankton_comm",
+                   "macroinvertebrates_comm")
+
 # Supporting figures: endpoint groups as defined in Section 2.1
 SUPP_GROUPS <- list(
   list(id = "S1", title = "Functional parameters",
@@ -758,10 +765,36 @@ make_case_figure <- function(case_results, pesticide_name) {
                 .default = "Severe effect"),
       levels = c("No effect", "Slight effect", "Severe effect")))
 
+  # Replace the biologically irrelevant Decrease bars of the community
+  # endpoints by a grey band with a note (rows kept for panel alignment).
+  # The y scale gets explicit limits: layer-specific data (e.g. geom_text,
+  # which only contains the community endpoints) would otherwise reorder the
+  # axis, since unused levels are dropped per layer during scale training.
+  excl_rows <- case_lab |>
+    filter(endpoint %in% unname(END_LABELS[COMMUNITY_EPS]),
+           effect_type == "direct") |>
+    distinct(endpoint, effect_type)
+  case_bars <- case_lab |>
+    dplyr::anti_join(excl_rows, by = c("endpoint", "effect_type"))
+  max_prob <- max(case_bars$prob)
+  excl_rows$x_mid <- max_prob / 2
+
   p_case <- ggplot(case_lab, aes(prob, endpoint, fill = class)) +
-    geom_col(width = 0.75, colour = "grey25", linewidth = 0.1) +
+    geom_col(data = case_bars,
+             width = 0.75, colour = "grey25", linewidth = 0.1) +
+    geom_rect(data = excl_rows,
+              aes(ymin = as.numeric(endpoint) - 0.5,
+                  ymax = as.numeric(endpoint) + 0.5),
+              xmin = -Inf, xmax = Inf, fill = "grey93",
+              inherit.aes = FALSE) +
+    geom_text(data = excl_rows,
+              aes(x = x_mid, y = endpoint),
+              label = "N/D",
+              size = 2.4, colour = "grey30", lineheight = 0.9,
+              inherit.aes = FALSE) +
     facet_grid(. ~ effect_type, labeller = labeller(
       effect_type = EFFECT_LABELS)) +
+    scale_y_discrete(limits = levels(case_lab$endpoint)) +
     scale_x_continuous(limits = c(0, NA), breaks = c(0, 0.25, 0.5, 0.75),
                        expand = expansion(mult = c(0, 0.02))) +
     scale_fill_manual(values = CLASS_COLORS) +
