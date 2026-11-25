@@ -94,10 +94,11 @@ proba_nnet <- function(df, batch_size = 512L) {
   p[, y_levels, drop = FALSE]
 }
 
-# glmnet: retrained with the identical foldid (deterministic given the folds).
-# Only the refit is skipped when reusing the serialized ensemble; the model
-# matrix scaffolding (fml, glmnet_X_train) is rebuilt either way so that
-# proba_glmnet works in both branches.
+# glmnet: restored from the serialization produced by lasso.R (same folds and
+# seed, so the refit is deterministic and identical). Only the load is skipped
+# when reusing the serialized ensemble; the model matrix scaffolding (fml,
+# glmnet_X_train) is rebuilt either way so that proba_glmnet works in both
+# branches.
 fml <- effect_class ~
   effect_type * endpoint * pesticide_type * paf_acute +
   effect_type * endpoint * pesticide_tmoa_group * paf_acute +
@@ -114,16 +115,7 @@ glmnet_X_train <- cosmix$models$lasso$create_model_matrix(fml, data_train) |>
   cosmix$models$lasso$impute_na_columns()
 
 if (!ensemble_loaded) {
-  # Fresh seed-840 stream for the folds, as in the original runs (the nnet
-  # refit() restores the R RNG state on exit).
-  set.seed(840)
-  foldid <- cosmix$make_pesticide_folds(data_train, n_folds = 10)
-  glmnet_mod <- cosmix$models$lasso$train(
-    X           = glmnet_X_train,
-    y           = data_train$effect_class,
-    foldid      = foldid,
-    standardize = FALSE
-  )
+  glmnet_mod <- readRDS("exports/lasso.rds")
 }
 
 glmnet_mat <- function(df) {

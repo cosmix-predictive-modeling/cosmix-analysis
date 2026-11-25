@@ -1,5 +1,10 @@
 # ── Data preparation ──────────────────────────────────────────────────────────
 
+# Needed for S3 dispatch of predict.cv.glmnet / plot.cv.glmnet when the model
+# is restored from exports/lasso.rds (the package is not attached by
+# cosmix$models$lasso$train).
+library(glmnet)
+
 fml <- effect_class ~
   effect_type * endpoint * pesticide_type * paf_acute +
   effect_type * endpoint * pesticide_tmoa_group * paf_acute +
@@ -23,9 +28,17 @@ X_test <- cosmix$data_test |>
 y_test <- cosmix$data_test$effect_class
 foldid <- cosmix$make_pesticide_folds(cosmix$data_train)
 
+EXPORT_FILENAME <- "exports/lasso.rds"
+
 # ── Model fit ─────────────────────────────────────────────────────────────────
 
-mod <- cosmix$models$lasso$train(X = X_train, y = y_train, foldid = foldid, standardize = FALSE)
+if (!file.exists(EXPORT_FILENAME)) {
+  mod <- cosmix$models$lasso$train(X = X_train, y = y_train, foldid = foldid,
+                                   standardize = FALSE)
+  saveRDS(mod, EXPORT_FILENAME)
+} else {
+  mod <- readRDS(EXPORT_FILENAME)
+}
 
 plot(mod)
 
