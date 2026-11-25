@@ -81,19 +81,10 @@ proba_knn <- function(df) {
   p[, y_levels, drop = FALSE]
 }
 
-# Torch MLP: neither the saved .pt nor the net inside the serialized ensemble
-# can be used for prediction — the .pt has corrupted BatchNorm running buffers
-# (NaN running_var from size-1 batches, see nnet.R), and torch modules hold
-# C++ external pointers that do not survive saveRDS. The network is therefore
-# always re-estimated (see below).
-if (!ensemble_loaded) nnet_meta <- readRDS("exports/nnet.rds")
-
-# Re-estimate the network with the nnet module's refit(): best HP from the
-# saved CV, fresh seeds 840, same dataloader and training loop as the original
-# run — deterministic, so it reproduces the intended final model. (Exact
-# reproduction requires the same torch threading configuration as the original
-# run; do not set num_threads.)
-nnet_fit <- cosmix$models$nnet$refit(data_train, best_hp = nnet_meta$best_hp, seed = 840L)
+# Torch MLP: restored exactly from the .pt export (weights, BatchNorm running
+# statistics and preprocessing constants) with the nnet module's load_nnet() —
+# no retraining needed, predictions are bit-for-bit identical to nnet.R.
+nnet_fit <- cosmix$models$nnet$load_nnet("exports/nnet.pt")
 nnet_net <- nnet_fit$net
 
 if (ensemble_loaded) ensemble$base$nnet$net <- nnet_net

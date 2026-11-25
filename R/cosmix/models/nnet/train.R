@@ -439,6 +439,75 @@ refit <- function(data_train, best_hp, emb_pest = 16L, batch_size = 64L,
 }
 
 
+#' Save a trained "cosmix_nnet" model to disk.
+#'
+#' Serializes the network weights (including BatchNorm running statistics),
+#' the preprocessing constants and the hyperparameters with [torch::torch_save()].
+#' The resulting file can be reloaded in any session with [load_nnet()] —
+#' no retraining or refitting required.  Plain `saveRDS()` must NOT be used:
+#' torch tensors hold external pointers that do not survive R serialization.
+#'
+#' @param model A `"cosmix_nnet"` model returned by [train()] or [refit()].
+#' @param path  Destination file path (any extension; `.pt` is conventional).
+#'
+#' @return Invisibly, `path`.
+#'
+#' @export
+save_nnet <- function(model, path) {
+  ensure_pkgs_loaded()
+  torch::torch_save(
+    list(
+      state_dict = model$net$state_dict(),
+      specs      = model$specs,
+      classes    = model$classes,
+      d_in       = model$d_in,
+      emb_pest   = model$emb_pest,
+      best_hp    = model$best_hp
+    ),
+    path
+  )
+  invisible(path)
+}
+
+
+#' Load a "cosmix_nnet" model saved with [save_nnet()].
+#'
+#' Rebuilds the `CosmixNet` architecture from the stored hyperparameters and
+#' restores the exact weights, so predictions are bit-for-bit identical to the
+#' session in which the model was trained.
+#'
+#' @param path Path to a file written by [save_nnet()].
+#'
+#' @return A `"cosmix_nnet"` model.
+#'
+#' @export
+load_nnet <- function(path) {
+  ensure_pkgs_loaded()
+  ckpt <- torch::torch_load(path)
+  cosmix_net <- .make_net_generator()
+  net <- cosmix_net(
+    n_pest   = length(ckpt$specs$pest_levels),
+    d_in     = ckpt$d_in,
+    emb_pest = ckpt$emb_pest,
+    hidden   = ckpt$best_hp$hidden,
+    dropout  = ckpt$best_hp$dropout
+  )
+  net$load_state_dict(ckpt$state_dict)
+  net$eval()
+  structure(
+    list(
+      net      = net,
+      classes  = ckpt$classes,
+      specs    = ckpt$specs,
+      d_in     = ckpt$d_in,
+      emb_pest = ckpt$emb_pest,
+      best_hp  = ckpt$best_hp
+    ),
+    class = "cosmix_nnet"
+  )
+}
+
+
 # ── Internal: 3-class accuracy of a dataloader ────────────────────────────────
 .accuracy_dl <- function(net, dl) {
   net$eval()

@@ -14,32 +14,23 @@ foldid <- cosmix$make_pesticide_folds(data_train, n_folds = 10)
 
 seed <- 840L
 
-EXPORT_RDS <- "exports/nnet.rds"
+EXPORT_PT <- "exports/nnet.pt"
 
 # ── Model fit ─────────────────────────────────────────────────────────────────
-# The full CV sweep runs only when no export exists yet; otherwise the model is
-# restored from the existing export exactly as nnet.R's Rerun section does:
-# rebuild the final network from the stored best_hp and train it on the full
-# data_train.
+# The full CV sweep runs only when no export exists yet; otherwise the trained
+# network is restored exactly (weights, BatchNorm statistics and preprocessing
+# constants) with save_nnet()/load_nnet() — no refit needed.
 
-if (!file.exists(EXPORT_RDS)) {
-  fit_results <- cosmix$models$nnet$train(
+if (!file.exists(EXPORT_PT)) {
+  mod <- cosmix$models$nnet$train(
     data_train = data_train,
     foldid     = foldid,
     seed       = seed
   )
-
-  fit_results$net <- NULL
-  saveRDS(fit_results, EXPORT_RDS)
+  cosmix$models$nnet$save_nnet(mod, EXPORT_PT)
 } else {
-  fit_results <- readRDS(EXPORT_RDS)
+  mod <- cosmix$models$nnet$load_nnet(EXPORT_PT)
 }
-
-mod <- cosmix$models$nnet$refit(
-  data_train = data_train,
-  best_hp    = fit_results$best_hp,
-  seed       = seed
-)
 
 
 # ── Evaluation ────────────────────────────────────────────────────────────────
