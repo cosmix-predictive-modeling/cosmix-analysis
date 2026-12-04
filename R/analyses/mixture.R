@@ -7,26 +7,32 @@
 #     single-pesticide curve s_ik(c) of reaching threshold k, C_ik(q) is the
 #     concentration at which pesticide i alone reaches probability q, and the
 #     group probability q_g solves sum_i c_i / C_ik(q_g) = 1 with all
-#     quantities in µg/L. The paf axis of the ensemble (its exposure feature,
-#     min-max scaled to 0-1) is converted to/from µg/L with each pesticide's
-#     acute SSD parameters (mu_log10_mg_L_acute, sd_log10_acute, from
-#     cosmix.data::cosmix_cases), since paf_acute is a monotone re-expression
-#     of the concentration and CA is only valid on the concentration scale.
+#     quantities in µg/L.
 #   - Independent action (IA) across TMoA groups: S_k = 1 - prod_g(1 - q_gk).
 #   - Three ordered effect classes (0 = no effect, 1 = slight, 2 = clear):
 #     s1 = P(Y>=1), s2 = P(Y>=2), combined per threshold, then
 #     P(Y=0) = 1 - S1, P(Y=1) = S1 - S2, P(Y=2) = S2.
 #
-# Single-pesticide curves s_ik come from the COSMIX ensemble, evaluated over
-# a concentration grid (µg/L) that is mapped to the ensemble's exposure
-# feature paf_acute with the acute SSD of each pesticide. All curves needed
-# for a set of scenarios are predicted once, in batches; the CA/IA step is
-# then pure arithmetic on those curves. No parameters are estimated from
-# mixture outcomes.
+# Inputs are the pesticide concentrations simulated by ERAHUMED for the
+# Albufera lake. Each substance's paf_acute (the ensemble's exposure feature)
+# is obtained by applying its OWN acute SSD -- estimated with the ssdbuilder
+# package from ECOTOX data -- to the simulated concentration. For pesticides
+# with no ECOTOX data in the local database, a fallback SSD is used: the MEAN
+# of the acute SSD parameters (mu, sd) of all pesticides in the COSMIX
+# database. This replaces the SSD parameters previously taken from the cosmix
+# database.
 #
-# Runtime is dominated by the Gower kNN member (~1.5 ms per row): about
-# n_scenarios x n_pesticides x n_grid rows in total (~1 min for the dummy
-# case study below).
+# Pesticides absent from the ensemble's training data are still predicted:
+# the identity features treat them as "unknown" (CatBoost/R see an unseen
+# categorical level, the kNN excludes the name from the Gower distance, the
+# MLP maps the name to its UNK embedding). They still need a full identity
+# block (TMoA, type and physicochemical properties), provided manually in
+# ERAHUMED_IDENTITY below, with the same conventions as the COSMIX database
+# (log P at pH 7 / 20 C, Henry constant in Pa m3/mol at 25 C, Koc in cm3/g;
+# PPDB as the source).
+#
+# The TMoA grouping is NOT taken from the database: it must be provided
+# manually in TMOA_TABLE below (one row per ERAHUMED pesticide).
 #
 # The mixture logic itself is plain R (no box modules); box is used only to
 # load the existing cosmix ensemble via ensemble_setup.R.
@@ -46,63 +52,266 @@ PESTICIDE_COLS <- c("pesticide", "pesticide_tmoa", "pesticide_tmoa_group",
                     "pesticide_type", "pesticide_log_henry",
                     "pesticide_log_koc", "pesticide_log_kow")
 
-# ── paf <-> concentration conversions (acute SSD per pesticide) ───────────────
+
+# ── 2) ERAHUMED scenario ──────────────────────────────────────────────────────
+# Pesticide concentrations simulated by ERAHUMED (default scenario) in the
+# Albufera lake on 2023-07-17, the day of maximum acute msPAF over the
+# simulated year. Units: ERAHUMED reports cw in kg/m3; since
+# 1 kg/m3 = 1e6 ug/L (see erahumed's own risk module, where
+# rq_acute = 1e6 * cw_kg_m3 / pnec_acute_ug_L), the conversion factor is 1e6.
+
+ERAHUMED_MIXTURE <- data.frame(
+  chemical_name = c("Acetamiprid", "Azoxystrobin", "Bentazone", "Cycloxydim",
+                    "Cyhalofop-butyl", "Difenoconazole", "MCPA", "Penoxsulam"),
+  concentration_ug_L = c(1.130e-1, 4.099e-2, 1.810e+1, 2.963e-1,
+                         4.524e-9, 3.609e-3, 2.017e+0, 1.071e-1)
+)
+
+# CAS numbers (no hyphens: this is the format ssdbuilder expects)
+ERAHUMED_CAS <- c(
+  "Acetamiprid"     = "135410207",
+  "Azoxystrobin"    = "131860338",
+  "Bentazone"       = "25057890",
+  "Cycloxydim"      = "101205329",
+  "Cyhalofop-butyl" = "122008859",
+  "Difenoconazole"  = "119446416",
+  "MCPA"            = "94746",
+  "Penoxsulam"      = "219714964"
+)
+
+# ── Manual TMoA assignment (EDIT ME) ──────────────────────────────────────────
+# One row per pesticide in the ERAHUMED scenario. pesticide_tmoa must be
+# filled in manually: it is the ONLY source of TMoA used for the CA grouping.
+# Leave as NA_character_ until assigned; steps that require the TMoA stop and
+# list the missing assignments.
+
+TMOA_TABLE <- data.frame(
+  chemical_name = c("Acetamiprid", "Azoxystrobin", "Bentazone", "Cycloxydim",
+                    "Cyhalofop-butyl", "Difenoconazole", "MCPA", "Penoxsulam"),
+  pesticide_tmoa = c(
+    # From the erahumed chemical helpers' tmoa_id, except for pesticides
+    # present in the COSMIX database, whose exact database labels are used
+    # (azoxystrobin: erahumed "C_Respiration" -> "Respiration inhibitor";
+    #  bentazone: erahumed "Photosynthesis_PSII" -> "Photosynthesis inhibitor")
+    "NicotinicAcetylcholine",        # acetamiprid()
+    "Respiration inhibitor",         # azoxystrobin, in COSMIX
+    "Photosynthesis inhibitor",      # bentazone, in COSMIX
+    "AcetylCoA",                     # cycloxydim()
+    "AcetylCoA",                     # cyhalofop_butyl()
+    "Sterol_biosynthesis",           # difenoconazole()
+    "Auxin_mimics",                  # mcpa()
+    "AcetoLactate"                   # penoxsulam()
+  )
+)
+
+# ── Identity block of each ERAHUMED pesticide (model input) ───────────────────
+# The ensemble needs the full pesticide identity block as model features. For
+# pesticides present in the COSMIX database (azoxystrobin, bentazone) the exact
+# database values are used; for the others the properties come from the PPDB,
+# with the same conventions as the COSMIX database:
+#   - log Kow at pH 7, 20 C (raw log10, stored as-is),
+#   - Henry's law constant at 25 C in Pa m3/mol (raw; the pipeline takes the
+#     NATURAL log),
+#   - Koc in cm3/g (raw; the pipeline takes the NATURAL log). For
+#     difenoconazole PPDB has no Koc, so the Freundlich Kfoc (3522) is used.
+# The tmoa / tmoa_group / type labels follow the COSMIX database categories,
+# mapping the erahumed tmoa_id to the closest existing COSMIX label; the only
+# exception is penoxsulam (ALS/AHAS inhibitor, a TMoA class with no COSMIX
+# category), mapped to "Other herbicide" / "Unclassified/other".
+# NOTE: this table is only the MODEL INPUT. The CA grouping still uses
+# TMOA_TABLE (the erahumed TMoA), independently of these labels.
+
+ERAHUMED_IDENTITY <- data.frame(
+  chemical_name = ERAHUMED_MIXTURE$chemical_name,
+  pesticide_tmoa = c(
+    # acetamiprid: erahumed "NicotinicAcetylcholine" -> COSMIX label
+    "Nicotinic acetylcholine receptor competitive modulator",
+    # azoxystrobin: exact COSMIX label and values
+    "Respiration inhibitor",
+    # bentazone: exact COSMIX label and values
+    "Photosynthesis inhibitor",
+    # cycloxydim / cyhalofop-butyl: erahumed "AcetylCoA" -> COSMIX label
+    "ACCase inhibitors",
+    "ACCase inhibitors",
+    # difenoconazole: erahumed "Sterol_biosynthesis" -> COSMIX label
+    "Ergosterol inhibitor",
+    # mcpa: erahumed "Auxin_mimics" -> COSMIX label
+    "Auxine simulator",
+    # penoxsulam: erahumed "AcetoLactate" (ALS/AHAS), no COSMIX category
+    "Other herbicide"
+  ),
+  pesticide_tmoa_group = c(
+    "Neurotoxicity", "Energy/respiratory toxicity", "Photosynthetic disruption",
+    "Metabolic/biosynthetic toxicity", "Metabolic/biosynthetic toxicity",
+    "Membrane/sterol disruption", "Growth/developmental disruption",
+    "Unclassified/other"
+  ),
+  pesticide_type = c("insecticide", "fungicide", "herbicide", "herbicide",
+                     "herbicide", "fungicide", "herbicide", "herbicide"),
+  pesticide_henry = c(
+    5.30e-08,   # acetamiprid, PPDB
+    7.4e-09,    # azoxystrobin, COSMIX DB
+    7.2e-08,    # bentazone, COSMIX DB
+    6.14e-05,   # cycloxydim, PPDB
+    9.51e-04,   # cyhalofop-butyl, PPDB
+    9.0e-07,    # difenoconazole, PPDB
+    1.46e-05,   # MCPA, PPDB
+    2.95e-14    # penoxsulam, PPDB
+  ),
+  pesticide_koc = c(
+    200,        # acetamiprid, PPDB
+    589,        # azoxystrobin, COSMIX DB
+    55.3,       # bentazone, COSMIX DB
+    59,         # cycloxydim, PPDB (= erahumed koc_cm3_g)
+    5247,       # cyhalofop-butyl, PPDB
+    3522,       # difenoconazole, PPDB Kfoc (Koc blank)
+    73.88,      # MCPA, PPDB
+    76.8        # penoxsulam, PPDB
+  ),
+  pesticide_log_kow = c(
+    0.80,       # acetamiprid, PPDB
+    2.5,        # azoxystrobin, COSMIX DB
+    -0.46,      # bentazone, COSMIX DB
+    1.36,       # cycloxydim, PPDB
+    3.32,       # cyhalofop-butyl, PPDB
+    4.36,       # difenoconazole, PPDB
+    -0.81,      # MCPA, PPDB (pH 7)
+    -0.602      # penoxsulam, PPDB
+  )
+)
+
+# Coverage check: every ERAHUMED pesticide must have a row (even if NA)
+stopifnot(setequal(TMOA_TABLE$chemical_name, ERAHUMED_MIXTURE$chemical_name))
+
+tmoa_of <- function(chemical_name) {
+  idx <- match(chemical_name, TMOA_TABLE$chemical_name)
+  if (anyNA(idx)) {
+    stop("TMoA table has no row for: ",
+         paste(unique(chemical_name[is.na(idx)]), collapse = ", "))
+  }
+  missing <- unique(chemical_name[is.na(TMOA_TABLE$pesticide_tmoa[idx])])
+  if (length(missing) > 0) {
+    stop("TMoA assignment missing for the following pesticides; please fill ",
+         "pesticide_tmoa in TMOA_TABLE: ", paste(missing, collapse = ", "))
+  }
+  TMOA_TABLE$pesticide_tmoa[idx]
+}
+
+
+# ── 3) Substance-specific acute SSDs (ssdbuilder / ECOTOX) ────────────────────
+# build_ssd() estimates log-normal SSD parameters (mu, sd of log10 concentration
+# in mg/L) from ECOTOX toxicity tests. Per specification, compound_type is
+# always "fungicide" in the ssdbuilder call, regardless of the pesticide's
+# actual type. Unit compatibility: ssdbuilder works on the log10 mg/L scale,
+# the same scale as the pipeline's paf_acute feature
+# (paf_acute = pnorm(log10(c_ug_L / 1e3), mu, sd) with c in µg/L), so the
+# conversion is conc_mg_L = conc_ug_L / 1e3.
+
+# The local ECOTOX database ships two versions; ssdbuilder warns on every call.
+# The newest one (2026-09-15) is used throughout.
+quiet_build_ssd <- function(compound_cas, compound_type = "fungicide") {
+  suppressWarnings(ssdbuilder::build_ssd(compound_cas, compound_type))
+}
+
+# Fallback SSD parameters: mean of the acute SSD parameters of ALL pesticides
+# in the COSMIX database (used for pesticides with no ECOTOX data locally).
+COSMIX_MEAN_SSD <- cosmix.data::cosmix_cases |>
+  distinct(pesticide, mu_log10_mg_L_acute, sd_log10_acute) |>
+  summarise(across(c(mu_log10_mg_L_acute, sd_log10_acute), \(x) mean(x, na.rm = TRUE)))
+
+SSD_PARAMS <- bind_rows(lapply(names(ERAHUMED_CAS), \(name) {
+  r <- quiet_build_ssd(ERAHUMED_CAS[[name]])
+  acute <- r[r$ssd_type == "acute", ]
+  if (nrow(acute) == 0 || anyNA(acute$mu_log10_mg_L)) {
+    # No ECOTOX data: fall back to the COSMIX-database mean SSD
+    message(sprintf("No ECOTOX SSD for %s; using the mean COSMIX SSD ", name),
+            sprintf("(mu = %.2f, sd = %.2f)",
+                    COSMIX_MEAN_SSD$mu_log10_mg_L_acute,
+                    COSMIX_MEAN_SSD$sd_log10_acute))
+    data.frame(chemical_name = name,
+               mu_log10_mg_L = COSMIX_MEAN_SSD$mu_log10_mg_L_acute,
+               sd_log10 = COSMIX_MEAN_SSD$sd_log10_acute,
+               n = NA_integer_, source = "cosmix_mean")
+  } else {
+    data.frame(chemical_name = name, mu_log10_mg_L = acute$mu_log10_mg_L,
+               sd_log10 = acute$sd_log10, n = acute$n, source = "ecotox")
+  }
+}))
+
+ssd_of <- function(chemical_name) {
+  idx <- match(chemical_name, SSD_PARAMS$chemical_name)
+  if (anyNA(idx)) {
+    stop("No SSD estimated for: ",
+         paste(unique(chemical_name[is.na(idx)]), collapse = ", "))
+  }
+  SSD_PARAMS[idx, ]
+}
+
+# Unit-compatibility sanity check: for a pesticide present in the COSMIX
+# training database, the ssdbuilder SSD must reproduce the database SSD
+# parameters (both are log10 mg/L scales).
+ref <- cosmix.data::cosmix_cases |>
+  filter(pesticide == "chlorpyrifos") |>
+  distinct(mu_log10_mg_L_acute, sd_log10_acute)
+chk <- quiet_build_ssd("2921882") |> filter(ssd_type == "acute")
+stopifnot(abs(chk$mu_log10_mg_L - ref$mu_log10_mg_L_acute) < 1e-2,
+          abs(chk$sd_log10 - ref$sd_log10_acute) < 1e-2)
+
+
+# ── 4) paf <-> concentration conversions ──────────────────────────────────────
 # The ensemble's exposure feature is paf_acute = pnorm(log10(c_ug_L / 1e3),
-# mu, sd) with the acute SSD parameters of each pesticide, afterwards min-max
-# scaled with the training range. Conversions go through the raw SSD
-# probability and that range, so both maps are exact inverses.
+# mu, sd), afterwards min-max scaled with the training range. Conversions here
+# go through the raw SSD probability and that range, so both maps are exact
+# inverses. NOTE: the raw probabilities are computed with the ssdbuilder SSD
+# of each substance (not the per-pesticide parameters of the training
+# database); the min-max range is still the one used by the training pipeline,
+# so scaled paf values live on the same [0, 1] feature scale the model was
+# trained on.
 
-SSD_PARAMS <- cosmix.data::cosmix_cases |>
-  dplyr::distinct(pesticide, mu_log10_mg_L_acute, sd_log10_acute)
-
-# Training min/max of the RAW paf_acute (the min-max scaling parameters)
+# Training min/max of the RAW paf_acute (the min-max scaling parameters),
+# computed with the training database's own SSD parameters.
 PAF_RANGE <- vapply(
   list(min = min, max = max),
   \(f) f(stats::pnorm(log10(cosmix$data_train_raw$concentration_ug_L / 1e3),
-                      SSD_PARAMS$mu_log10_mg_L_acute[
-                        match(cosmix$data_train_raw$pesticide, SSD_PARAMS$pesticide)],
-                      SSD_PARAMS$sd_log10_acute[
-                        match(cosmix$data_train_raw$pesticide, SSD_PARAMS$pesticide)]),
+                      cosmix.data::cosmix_cases$mu_log10_mg_L_acute[
+                        match(cosmix$data_train_raw$pesticide,
+                              cosmix.data::cosmix_cases$pesticide)],
+                      cosmix.data::cosmix_cases$sd_log10_acute[
+                        match(cosmix$data_train_raw$pesticide,
+                              cosmix.data::cosmix_cases$pesticide)]),
          na.rm = TRUE),
   numeric(1)
 )
 
 #' concentration in µg/L -> raw SSD probability -> paf (scaled 0-1 feature)
-conc_to_paf <- function(pesticide, conc) {
-  p <- SSD_PARAMS[match(pesticide, SSD_PARAMS$pesticide), ]
-  raw <- stats::pnorm(log10(conc / 1e3), p$mu_log10_mg_L_acute, p$sd_log10_acute)
+conc_to_paf <- function(chemical_name, conc) {
+  p <- ssd_of(chemical_name)
+  raw <- stats::pnorm(log10(conc / 1e3), p$mu_log10_mg_L, p$sd_log10)
   (raw - PAF_RANGE[1]) / (PAF_RANGE[2] - PAF_RANGE[1])
 }
 
 #' paf (scaled 0-1 feature) -> raw SSD probability -> concentration in µg/L
-paf_to_conc <- function(pesticide, paf) {
-  p <- SSD_PARAMS[match(pesticide, SSD_PARAMS$pesticide), ]
+paf_to_conc <- function(chemical_name, paf) {
+  p <- ssd_of(chemical_name)
   raw <- stats::qnorm(paf * (PAF_RANGE[2] - PAF_RANGE[1]) + PAF_RANGE[1],
-                      p$mu_log10_mg_L_acute, p$sd_log10_acute)
+                      p$mu_log10_mg_L, p$sd_log10)
   1e3 * 10^raw
 }
 
-# Sanity check: the conversions reproduce the pipeline's paf_acute exactly
-stopifnot(all(abs(
-  conc_to_paf(cosmix$data_train_raw$pesticide,
-              cosmix$data_train_raw$concentration_ug_L) -
-  cosmix$data_train$paf_acute
-) < 1e-10, na.rm = TRUE))
-
-# Sanity check: the inverse conversion recovers the raw concentrations
-# (relative tolerance: concentrations span several orders of magnitude)
-conc_back <- paf_to_conc(cosmix$data_train_raw$pesticide, cosmix$data_train$paf_acute)
-stopifnot(all(
-  abs(conc_back - cosmix$data_train_raw$concentration_ug_L) /
-    pmax(abs(cosmix$data_train_raw$concentration_ug_L), 1e-12) < 1e-6,
-  na.rm = TRUE
-))
-rm(conc_back)
+# paf_acute values passed to the ensemble for the ERAHUMED concentrations
+ERAHUMED_MIXTURE$paf_acute <- conc_to_paf(ERAHUMED_MIXTURE$chemical_name,
+                                          ERAHUMED_MIXTURE$concentration_ug_L)
 
 
-# ── 2) Single-pesticide curves from the ensemble ──────────────────────────────
+# ── 5) Single-pesticide curves from the ensemble ──────────────────────────────
 
-#' Representative covariate profile of each pesticide.
+#' Name of the pesticide in the COSMIX training data matching an ERAHUMED
+#' chemical (lower-cased, alphanumeric only).
+cosmix_name <- function(chemical_name) {
+  gsub("[^a-z0-9]", "", tolower(chemical_name))
+}
+
+#' Representative covariate profile of each COSMIX pesticide.
 #'
 #' First training row of each pesticide (same convention as the
 #' single-pesticide case studies in ensemble.R), pesticide identity block only.
@@ -114,6 +323,28 @@ pesticide_profiles <- function(pesticides) {
     ungroup() |>
     select(all_of(PESTICIDE_COLS))
 }
+
+# Scaled identity features for ALL ERAHUMED pesticides, built the same way the
+# training pipeline does (transform_features: natural log of the Henry constant
+# and of Koc, log10 Kow as-is, then min-max scaling with the training range).
+# The training min/max are read off data_train (which is already scaled, so its
+# column min/max ARE the scaling parameters).
+IDENTITY_SCALED_COLS <- c("pesticide_log_henry", "pesticide_log_koc",
+                          "pesticide_log_kow")
+
+identity_features <- ERAHUMED_IDENTITY |>
+  mutate(
+    pesticide = cosmix_name(chemical_name),
+    pesticide_log_henry = log(pesticide_henry),
+    pesticide_log_koc = log(pesticide_koc)
+  )
+for (col in IDENTITY_SCALED_COLS) {
+  rng <- range(data_train[[col]])
+  identity_features[[col]] <-
+    (identity_features[[col]] - rng[1]) / (rng[2] - rng[1])
+}
+identity_features <- identity_features |>
+  select(chemical_name, pesticide, all_of(PESTICIDE_COLS[-1]))
 
 #' Ensemble probabilities in chunks, with progress messages.
 predict_in_chunks <- function(df, chunk_size = 5000) {
@@ -132,55 +363,60 @@ predict_in_chunks <- function(df, chunk_size = 5000) {
 #' `scenarios` is a data frame of fixed experimental conditions (endpoint,
 #' endpoint_group, effect_type, hydrology, ...), one row per scenario.
 #' Returns a long data frame with columns scenario_id (row of `scenarios`),
-#' pesticide, c (µg/L), s1_raw, s2_raw and the monotone versions s1, s2
+#' chemical_name, c (µg/L), s1_raw, s2_raw and the monotone versions s1, s2
 #' (running maximum along c, a smoothing of the ensemble's wiggles that
 #' guarantees invertible curves, as CA requires).
 #'
 #' The grid of each pesticide is equally spaced on its raw acute-SSD
-#' probability scale and mapped to µg/L, so it covers the pesticide's whole
-#' meaningful concentration range.
-threshold_curves <- function(pesticides, scenarios, n_grid = 200) {
-  pesticides <- unique(pesticides)
-  missing <- setdiff(pesticides, intersect(SSD_PARAMS$pesticide, data_train$pesticide))
-  if (length(missing) > 0) {
-    stop("No SSD parameters or training profile for: ",
-         paste(missing, collapse = ", "))
-  }
+#' probability scale (ssdbuilder) and mapped to µg/L, so it covers the
+#' pesticide's whole meaningful concentration range.
+#'
+#' Pesticides absent from the ensemble's training data are predicted as
+#' "unknown": the identity features (from ERAHUMED_IDENTITY) provide the
+#' physicochemical block, while the name is a level the base learners treat as
+#' unseen (CatBoost/RF: unseen categorical; kNN: excluded from the Gower
+#' distance; MLP: UNK embedding).
+threshold_curves <- function(chemical_names, scenarios, n_grid = 200) {
+  chemical_names <- unique(chemical_names)
+  mix_names <- cosmix_name(chemical_names)
 
-  grid <- bind_rows(lapply(pesticides, \(p) {
-    s <- SSD_PARAMS[SSD_PARAMS$pesticide == p, ]
+  # Concentration grid per chemical: equally spaced on the raw SSD probability
+  # scale, mapped to µg/L through the substance-specific ssdbuilder SSD.
+  grid <- bind_rows(lapply(chemical_names, \(name) {
+    p <- ssd_of(name)
     raw <- seq(1e-4, 1 - 1e-4, length.out = n_grid)
-    conc <- 1e3 * 10^stats::qnorm(raw, s$mu_log10_mg_L_acute, s$sd_log10_acute)
-    tibble(pesticide = p, c = conc, paf_acute = conc_to_paf(p, conc))
+    conc <- 1e3 * 10^stats::qnorm(raw, p$mu_log10_mg_L, p$sd_log10)
+    tibble(chemical_name = name, c = conc,
+           paf_acute = conc_to_paf(name, conc))
   }))
 
   df <- scenarios |>
     select(-any_of(c(PESTICIDE_COLS, "paf_acute", "effect_class"))) |>
     mutate(scenario_id = row_number()) |>
     cross_join(grid) |>
-    left_join(pesticide_profiles(pesticides), by = "pesticide") |>
+    left_join(identity_features, by = "chemical_name") |>
     mutate(effect_class = factor("0", levels = y_levels))
 
   message(sprintf("Predicting %d curves (%d rows)",
-                  nrow(scenarios) * length(pesticides), nrow(df)))
+                  nrow(scenarios) * length(chemical_names), nrow(df)))
   P <- predict_in_chunks(df[, names(data_train)])
 
   df |>
-    transmute(scenario_id, pesticide, c,
+    transmute(scenario_id, chemical_name, c,
               s1_raw = P[, "1"] + P[, "2"],
               s2_raw = P[, "2"]) |>
-    arrange(scenario_id, pesticide, c) |>
-    group_by(scenario_id, pesticide) |>
+    arrange(scenario_id, chemical_name, c) |>
+    group_by(scenario_id, chemical_name) |>
     mutate(s1 = cummax(s1_raw), s2 = cummax(s2_raw)) |>
     ungroup()
 }
 
 
-# ── 3) Concentration addition within a TMoA group ─────────────────────────────
+# ── 6) Concentration addition within a TMoA group ─────────────────────────────
 
 #' CA probability for one TMoA group and one threshold.
 #'
-#' `curves` is a named list (by pesticide) of threshold curves (columns c and
+#' `curves` is a named list (by chemical) of threshold curves (columns c and
 #' `k`), `conc` a named vector of component concentrations in µg/L. Solves
 #' sum_i c_i / C_ik(q) = 1 by bisection on the common supported probability
 #' interval [L, U], with L = max_i s_ik(c_min) and U = min_i s_ik(c_max).
@@ -214,23 +450,19 @@ ca_group_q <- function(curves, conc, k) {
 }
 
 
-# ── 4) Mixture prediction ─────────────────────────────────────────────────────
-
-profile_tmoa <- function(pesticides) {
-  prof <- pesticide_profiles(pesticides)
-  prof$pesticide_tmoa[match(pesticides, prof$pesticide)]
-}
+# ── 7) Mixture prediction ─────────────────────────────────────────────────────
 
 #' Mixture prediction for ONE scenario from precomputed curves.
 #'
-#' `mixture`: data frame with columns pesticide, concentration_ug_L.
-#' `curves`: named list (by pesticide) of that scenario's threshold curves.
+#' `mixture`: data frame with columns chemical_name, concentration_ug_L.
+#' `curves`: named list (by chemical) of that scenario's threshold curves.
+#' TMoA groups come exclusively from TMOA_TABLE (which must be complete).
 #' Returns a 1-row data frame with S1 = P(Y >= 1), S2 = P(Y = 2), the three
 #' class probabilities and diagnostics.
 mixture_predict_one <- function(mixture, curves) {
-  tmoa <- profile_tmoa(mixture$pesticide)
-  conc <- setNames(mixture$concentration_ug_L, mixture$pesticide)
-  groups <- split(mixture$pesticide, tmoa)
+  tmoa <- tmoa_of(mixture$chemical_name)
+  conc <- setNames(mixture$concentration_ug_L, mixture$chemical_name)
+  groups <- split(mixture$chemical_name, tmoa)
 
   res <- lapply(c("s1", "s2"), \(k) {
     lapply(groups, \(members) {
@@ -271,12 +503,12 @@ mixture_predict_one <- function(mixture, curves) {
 #' bound to the mixture predictions.
 mixture_predict <- function(mixture, scenarios, n_grid = 200,
                             id_cols = c("endpoint", "endpoint_group", "effect_type")) {
-  curves <- threshold_curves(mixture$pesticide, scenarios, n_grid = n_grid)
+  curves <- threshold_curves(mixture$chemical_name, scenarios, n_grid = n_grid)
   curves_by_scen <- split(curves, curves$scenario_id)
 
   out <- bind_rows(lapply(seq_len(nrow(scenarios)), \(i) {
     cv <- curves_by_scen[[as.character(i)]]
-    mixture_predict_one(mixture, split(cv, cv$pesticide))
+    mixture_predict_one(mixture, split(cv, cv$chemical_name))
   }))
 
   if (any(out$n_unsupported > 0)) {
@@ -288,19 +520,12 @@ mixture_predict <- function(mixture, scenarios, n_grid = 200,
 }
 
 
-# ── 5) Case study: provisional mixture ────────────────────────────────────────
-# Three frequent pesticides in the training data, at their median observed
-# concentration (training data):
-#   lambda-cyhalothrin (sodium channel modulator)     0.05 ug/L  (n = 390)
-#   cypermethrin       (sodium channel modulator)     0.14 ug/L  (n = 220)
-#   atrazine           (photosynthesis inhibitor)        69 ug/L  (n = 463)
-# The two pyrethroids share a TMoA (concentration addition within the group)
-# and the group is combined with atrazine by independent action.
-
-case_mixture <- data.frame(
-  pesticide = c("lambda-cyhalothrin", "cypermethrin", "atrazine"),
-  concentration_ug_L = c(0.05, 0.14, 69)
-)
+# ── 8) Case study: Albufera mixture (ERAHUMED) ────────────────────────────────
+# The ERAHUMED-simulated concentrations of the default scenario in the lake,
+# on the day of maximum acute msPAF (see ERAHUMED_MIXTURE above). Predictions
+# are produced for every (endpoint, endpoint_group) x effect_type combination,
+# with the experimental conditions of a representative chlorpyrifos mesocosm
+# (same convention as the single-pesticide case studies).
 
 reference_row <- data_train |>
   filter(pesticide == "chlorpyrifos") |>
@@ -314,12 +539,14 @@ scenarios <- data_train |>
       select(-all_of(c(SCENARIO_COLS, PESTICIDE_COLS)))
   )
 
-mix_results <- mixture_predict(case_mixture, scenarios)
+mix_results <- mixture_predict(ERAHUMED_MIXTURE, scenarios)
 
 print(as.data.frame(mix_results), row.names = FALSE, digits = 3)
+write.csv(mix_results, "exports/mixture_case_study_predictions.csv",
+          row.names = FALSE)
 
 
-# ── 6) Case-study figure ──────────────────────────────────────────────────────
+# ── 9) Case-study figure ──────────────────────────────────────────────────────
 # Same conventions as the single-pesticide case-study figures in ensemble.R
 # (section 15): stacked class probabilities per endpoint, faceted by effect
 # type, community endpoints replaced by a grey "not biologically relevant"
@@ -386,40 +613,43 @@ make_mixture_figure <- function(mix_results) {
     dplyr::anti_join(excl_rows, by = c("endpoint", "effect_type"))
   excl_rows$x_mid <- max(case_bars$prob) / 2
 
-  p <- ggplot(case_lab, aes(prob, endpoint, fill = class)) +
-    geom_col(data = case_bars,
-             width = 0.75, colour = "grey25", linewidth = 0.1) +
-    geom_rect(data = excl_rows,
-              aes(ymin = as.numeric(endpoint) - 0.5,
-                  ymax = as.numeric(endpoint) + 0.5),
-              xmin = -Inf, xmax = Inf, fill = "grey93",
-              inherit.aes = FALSE) +
-    geom_text(data = excl_rows,
-              aes(x = x_mid, y = endpoint),
-              label = "N/D",
-              size = 2.4, colour = "grey30", lineheight = 0.9,
-              inherit.aes = FALSE) +
-    facet_grid(. ~ effect_type, labeller = labeller(
+  p <- ggplot2::ggplot(case_lab, ggplot2::aes(prob, endpoint, fill = class)) +
+    ggplot2::geom_col(data = case_bars,
+                      width = 0.75, colour = "grey25", linewidth = 0.1) +
+    ggplot2::geom_rect(data = excl_rows,
+                       ggplot2::aes(ymin = as.numeric(endpoint) - 0.5,
+                                    ymax = as.numeric(endpoint) + 0.5),
+                       xmin = -Inf, xmax = Inf, fill = "grey93",
+                       inherit.aes = FALSE) +
+    ggplot2::geom_text(data = excl_rows,
+                       ggplot2::aes(x = x_mid, y = endpoint),
+                       label = "N/D",
+                       size = 2.4, colour = "grey30", lineheight = 0.9,
+                       inherit.aes = FALSE) +
+    ggplot2::facet_grid(. ~ effect_type, labeller = ggplot2::labeller(
       effect_type = EFFECT_LABELS)) +
-    scale_y_discrete(limits = levels(case_lab$endpoint)) +
-    scale_x_continuous(limits = c(0, NA), breaks = c(0, 0.25, 0.5, 0.75),
-                       expand = expansion(mult = c(0, 0.02))) +
-    scale_fill_manual(values = CLASS_COLORS) +
-    labs(x = "Predicted probability", y = NULL, fill = "Predicted class") +
-    theme_minimal(base_size = 9) +
-    theme(
+    ggplot2::scale_y_discrete(limits = levels(case_lab$endpoint)) +
+    ggplot2::scale_x_continuous(limits = c(0, NA),
+                                breaks = c(0, 0.25, 0.5, 0.75),
+                                expand = ggplot2::expansion(mult = c(0, 0.02))) +
+    ggplot2::scale_fill_manual(values = CLASS_COLORS) +
+    ggplot2::labs(x = "Predicted probability", y = NULL,
+                  fill = "Predicted class") +
+    ggplot2::theme_minimal(base_size = 9) +
+    ggplot2::theme(
       legend.position = "top",
-      strip.text = element_text(face = "bold"),
-      axis.text.y = element_text(size = 8),
-      panel.grid.minor = element_blank(),
-      panel.grid.major.y = element_blank(),
-      legend.title = element_text(size = 9)
+      strip.text = ggplot2::element_text(face = "bold"),
+      axis.text.y = ggplot2::element_text(size = 8),
+      panel.grid.minor = ggplot2::element_blank(),
+      panel.grid.major.y = ggplot2::element_blank(),
+      legend.title = ggplot2::element_text(size = 9)
     )
 
-  ggsave(file.path(FIG_DIR, "mixture_case_study.png"), p,
-         width = 180, height = 200, units = "mm", dpi = DPI, bg = "white")
-  ggsave(file.path(FIG_DIR, "mixture_case_study.pdf"), p,
-         width = 180, height = 200, units = "mm")
+  ggplot2::ggsave(file.path(FIG_DIR, "mixture_case_study.png"), p,
+                  width = 180, height = 200, units = "mm", dpi = DPI,
+                  bg = "white")
+  ggplot2::ggsave(file.path(FIG_DIR, "mixture_case_study.pdf"), p,
+                  width = 180, height = 200, units = "mm")
   cat("Saved mixture_case_study\n")
   p
 }
