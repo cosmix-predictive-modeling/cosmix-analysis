@@ -72,11 +72,11 @@ ERAHUMED_CAS <- c(
   "Acetamiprid"     = "135410207",
   "Azoxystrobin"    = "131860338",
   "Bentazone"       = "25057890",
-  "Cycloxydim"      = "101205329",
+  "Cycloxydim"      = "101205021",
   "Cyhalofop-butyl" = "122008859",
-  "Difenoconazole"  = "119446416",
+  "Difenoconazole"  = "119446683",
   "MCPA"            = "94746",
-  "Penoxsulam"      = "219714964"
+  "Penoxsulam"      = "219714962"
 )
 
 # ── Manual TMoA assignment (EDIT ME) ──────────────────────────────────────────
@@ -210,7 +210,28 @@ tmoa_of <- function(chemical_name) {
 # The local ECOTOX database ships two versions; ssdbuilder warns on every call.
 # The newest one (2026-09-15) is used throughout.
 quiet_build_ssd <- function(compound_cas, compound_type = "fungicide") {
-  suppressWarnings(ssdbuilder::build_ssd(compound_cas, compound_type))
+  tryCatch(
+    suppressWarnings(ssdbuilder::build_ssd(compound_cas, compound_type)),
+    error = function(e) NULL
+  )
+}
+
+# CAS of chlorpyrifos, the reference pesticide of the unit-compatibility check
+# below (included in the batched call so that no single-CAS call is ever made).
+CHLORPYRIFOS_CAS <- "2921882"
+#
+# WORKAROUND for an ssdbuilder bug: build_ssd() errors ("argument is of length
+# zero") when compound_cas contains a single (non-duplicated) CAS number, but
+# works when several DISTINCT CAS numbers are passed. All SSD parameters are
+# therefore estimated in ONE call with the full CAS vector, and the result is
+# then split by compound_cas (each CAS gets its own acute + chronic rows).
+ALL_SSD <- quiet_build_ssd(unname(c(ERAHUMED_CAS, CHLORPYRIFOS_CAS)))
+
+#' Acute SSD rows for one CAS from the batched build_ssd() result above
+acute_ssd_of_cas <- function(cas) {
+  if (is.null(ALL_SSD)) return(NULL)
+  r <- ALL_SSD[ALL_SSD$compound_cas == cas, , drop = FALSE]
+  r[r$ssd_type == "acute", , drop = FALSE]
 }
 
 # Fallback SSD parameters: mean of the acute SSD parameters of ALL pesticides
@@ -220,12 +241,16 @@ COSMIX_MEAN_SSD <- cosmix.data::cosmix_cases |>
   summarise(across(c(mu_log10_mg_L_acute, sd_log10_acute), \(x) mean(x, na.rm = TRUE)))
 
 SSD_PARAMS <- bind_rows(lapply(names(ERAHUMED_CAS), \(name) {
-  r <- quiet_build_ssd(ERAHUMED_CAS[[name]])
-  acute <- r[r$ssd_type == "acute", ]
-  if (nrow(acute) == 0 || anyNA(acute$mu_log10_mg_L)) {
-    # No ECOTOX data: fall back to the COSMIX-database mean SSD
-    message(sprintf("No ECOTOX SSD for %s; using the mean COSMIX SSD ", name),
-            sprintf("(mu = %.2f, sd = %.2f)",
+  acute <- acute_ssd_of_cas(ERAHUMED_CAS[[name]])
+  # A usable log-normal SSD needs a location AND a scale: with fewer than two
+  # ECOTOX records (or a missing sd) the fit is degenerate, so fall back to
+  # the mean acute SSD of the COSMIX database.
+  if (is.null(acute) || nrow(acute) == 0 || is.na(acute$mu_log10_mg_L) ||
+      is.na(acute$sd_log10) || acute$n < 2) {
+    n_val <- if (is.null(acute) || nrow(acute) == 0) 0L else acute$n
+    message(sprintf("No usable ECOTOX SSD for %s (n = %d); using the mean ",
+                    name, n_val),
+            sprintf("COSMIX SSD (mu = %.2f, sd = %.2f)",
                     COSMIX_MEAN_SSD$mu_log10_mg_L_acute,
                     COSMIX_MEAN_SSD$sd_log10_acute))
     data.frame(chemical_name = name,
@@ -253,7 +278,10 @@ ssd_of <- function(chemical_name) {
 ref <- cosmix.data::cosmix_cases |>
   filter(pesticide == "chlorpyrifos") |>
   distinct(mu_log10_mg_L_acute, sd_log10_acute)
-chk <- quiet_build_ssd("2921882") |> filter(ssd_type == "acute")
+chk <- acute_ssd_of_cas(CHLORPYRIFOS_CAS)
+if (is.null(chk) || nrow(chk) == 0) {
+  stop("Chlorpyrifos reference SSD not found in the batched build_ssd() result")
+}
 stopifnot(abs(chk$mu_log10_mg_L - ref$mu_log10_mg_L_acute) < 1e-2,
           abs(chk$sd_log10 - ref$sd_log10_acute) < 1e-2)
 
