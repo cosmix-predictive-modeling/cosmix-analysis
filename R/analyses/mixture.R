@@ -617,7 +617,7 @@ EFFECT_LABELS <- c(direct = "Decrease", indirect = "Increase")
 CLASS_COLORS  <- c("No effect" = "grey85", "Slight effect" = "#FDB863",
                    "Severe effect" = "#C13639")
 
-make_mixture_figure <- function(mix_results) {
+make_mixture_figure <- function(mix_results, tag = "mixture_case_study") {
   case_lab <- mix_results |>
     mutate(endpoint = factor(unname(END_LABELS[endpoint]),
                              levels = rev(unname(END_LABELS[CASE_ORDER]))),
@@ -673,12 +673,12 @@ make_mixture_figure <- function(mix_results) {
       legend.title = ggplot2::element_text(size = 9)
     )
 
-  ggplot2::ggsave(file.path(FIG_DIR, "mixture_case_study.png"), p,
+  ggplot2::ggsave(file.path(FIG_DIR, paste0(tag, ".png")), p,
                   width = 180, height = 200, units = "mm", dpi = DPI,
                   bg = "white")
-  ggplot2::ggsave(file.path(FIG_DIR, "mixture_case_study.pdf"), p,
+  ggplot2::ggsave(file.path(FIG_DIR, paste0(tag, ".pdf")), p,
                   width = 180, height = 200, units = "mm")
-  cat("Saved mixture_case_study\n")
+  cat("Saved", tag, "\n")
   p
 }
 
