@@ -798,7 +798,7 @@ make_case_figure <- function(case_results_list) {
       legend.title = element_text(size = 11)
     )
 
-  save_fig(p_case, "case_study_paf25", width = 190, height = 320)
+  save_fig(p_case, "case_study_paf25", width = 180, height = 205)
 
   # Case-study numbers at acute PAF = 0.25 for the results text
   for (pest in names(case_results_list)) {
