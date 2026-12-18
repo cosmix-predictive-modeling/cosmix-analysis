@@ -25,9 +25,11 @@ Key facts / gotchas:
 ERAHUMED default scenario, Albufera lake, day of max acute msPAF: **2023-07-17**. Concentrations (µg/L): Acetamiprid 0.113, Azoxystrobin 0.041, Bentazone 18.1, Cycloxydim 0.296, Cyhalofop-butyl 4.5e-9, Difenoconazole 3.6e-3, MCPA 2.02, Penoxsulam 0.107.
 
 Resolved (2026-12-02):
-1. Cycloxydim/Difenoconazole/Penoxsulam (no ECOTOX SSD): fallback = MEAN of acute SSD params of all COSMIX DB pesticides (mu −0.63, sd 1.10, log10 mg/L), marked `source = "cosmix_mean"`.
+1. Difenoconazole/Penoxsulam (no ECOTOX SSD): fallback = MEAN of acute SSD params of all COSMIX DB pesticides (mu −0.63, sd 1.10, log10 mg/L), marked `source = "cosmix_mean"`.
 2. All 8 chemicals predicted; unknown-pesticide mechanism confirmed on data_test (7 unseen pesticides) and empirically.
 3. 7 TMoA groups (only AcetylCoA pair Cycloxydim+Cyhalofop-butyl gets CA; IA across groups). Results: S1 0.32–0.87 across scenarios; n_clamped 4–6/8 (most ERAHUMED concentrations below grid min → flat extrapolation).
+
+Cycloxydim manual SSD (2026-12-18, mixture.R section 3b): no longer cosmix_mean. `manual_ssd_from_excel()` reads `aux_data/cycloxidim_ssd_data.xlsx` (sheet "Cycloxidim SSD data", LEFT "Acute data" block, parsed by content — headers are merged cells; rows with species + numeric "Conc (mg/L)"). 7 species, conc ×1e3 → µg/L, log10, mu = mean, sd = sample sd. Values: mu_log10_µg/L = 4.5298, sd = 0.7487 → pipeline scale (log10 mg/L): **mu = 1.5298, sd = 0.7487**, `source = "manual_excel"`, n = 7. Overrides via `manual_ssd_of()` (switch by chemical_name, return NULL = no override). Also note: ditch22 scenario variant exists (`mixture_ditch22.R`, ERAHUMED_MIXTURE_D22, mix_results_d22, p_mixture_d22).
 
 Pending: docx (`COSMIX_mixture_baseline_methods_v2.docx`) results section still refers to the old dummy mixture — needs updating to the ERAHUMED case.
 
@@ -35,4 +37,12 @@ Pending: docx (`COSMIX_mixture_baseline_methods_v2.docx`) results section still 
 
 - `manuscript/figures/mixture_case_study.png|pdf` (180×200 mm, 300 dpi, style of ensemble.R case-study figures).
 - `exports/mixture_case_study_predictions.csv`.
-- Docx reorganized by user (Dec 2026): `mixture_join*.docx` are GONE. Current split: `manuscript/mixture_methods_AR.docx` (methods, Word equations) and `manuscript/mixture_casestudy.docx` (case-study methods + results + Figure 1, ERAHUMED-based; no equations; media/image1.png). Patched via xml2 whole-paragraph replacement preserving pPr (officer run-by-run replacement is NOT enough for multi-run paragraphs); the casestudy doc's SSD-fallback sentence now correctly says TWO pesticides (cycloxydim, penoxsulam).
+- Docx reorganized by user (Dec 2026): `mixture_join*.docx` are GONE. Current split: `manuscript/mixture_methods_AR.docx` (methods, Word equations) and `manuscript/mixture_casestudy.docx` (case-study methods + results + Figure 1, ERAHUMED-based; no equations; media/image1.png). Patched via xml2 whole-paragraph replacement preserving pPr (officer run-by-run replacement is NOT enough for multi-run paragraphs); the casestudy doc's SSD-fallback sentence now correctly says TWO pesticides (cycloxydim, penoxsulam) — NOTE: with the manual cycloxydim SSD (Dec 2026) only penoxsulam still uses the fallback.
+
+## Ensemble case studies (2026-12-16)
+
+- ensemble.R sections 10/15 changed: single-pesticide imidacloprid + chlorpyrifos case studies REPLACED by `CASE_PESTS <- c("atrazine", "azoxystrobin", "imidacloprid")`, results in `case_results_list` (one xlsx per pesticide in exports/).
+- ONE combined figure: `manuscript/figures/case_study_paf25.png|pdf`, `facet_grid(effect_type ~ pesticide_name)` (pesticides as COLUMNS, Decrease/Increase rows), 180×205 mm (fits journal limit 232.8 mm incl. caption; fonts base 12, y labels 10, "N/D" size 3). CSV summaries per pesticide in manuscript/exports/<pest>_case_study_paf25.csv.
+- Gotcha: after editing ensemble.R functions, re-eval the edited section before re-running in the live session (the in-memory function keeps old dimensions).
+- Conc. at PAF 0.25 (qnorm of the DB SSD, formula validated: reproduces imidacloprid 6.85): atrazine 217, azoxystrobin 229, imidacloprid 6.85 µg/L.
+- Paste-ready docx with updated Figure 3 caption + discussion paragraph + methods 2.6 sentence: `manuscript/exports/case_study_figure3_text_update_v2.docx` (TNR 12, normal paragraphs; scenario regimes differ per panel: atrazine multiple ×3, azoxystrobin multiple ×2, imidacloprid single-pulse).
