@@ -53,7 +53,7 @@ stopifnot(setequal(ERAHUMED_MIXTURE_D22$chemical_name, TMOA_TABLE$chemical_name)
 mix_results_d22 <- mixture_predict(ERAHUMED_MIXTURE_D22, scenarios)
 
 print(as.data.frame(mix_results_d22), row.names = FALSE, digits = 3)
-write.csv(mix_results_d22, "exports/mixture_case_study_ditch22_predictions.csv",
+write.csv(mix_results_d22, "manuscript/exports/mixture_case_study_ditch22_predictions.csv",
           row.names = FALSE)
 
 

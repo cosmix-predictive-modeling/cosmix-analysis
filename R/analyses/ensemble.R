@@ -100,7 +100,7 @@ ggsave("manuscript/figures/ensemble_permutation_importance.pdf", p_perm,
 # train+test reference set, class probabilities are predicted while varying
 # the acute PAF (paf_acute, itself a fraction bounded in [0, 1]) over a
 # common grid in [0, 1]; all other predictors are held at their observed
-# values. Output: exports/ice_ensemble_predictions_<STAMP>.rds and the
+# values. Output: manuscript/exports/ice_ensemble_predictions_<STAMP>.rds and the
 # manuscript figures in manuscript/figures/ (main panel, supporting S1-S6 and the
 # imidacloprid case-study figure).
 
@@ -136,7 +136,7 @@ cat(sprintf(
 
 GRID_N    <- 51         # grid size, includes endpoints 0 and 1
 PROB_TOL  <- 1e-6
-ICE_OUT   <- sprintf("exports/ice_ensemble_predictions_%s.rds", format(Sys.Date(), "%Y%m%d"))
+ICE_OUT   <- sprintf("manuscript/exports/ice_ensemble_predictions_%s.rds", format(Sys.Date(), "%Y%m%d"))
 
 paf_grid <- seq(0, 1, length.out = GRID_N)
 n_obs    <- nrow(ref_df)
@@ -614,7 +614,7 @@ MIN_N_RIBBON <- 20
 prob_col <- paste0("p_", TARGET_CLASS)
 
 if (!exists("ice", envir = globalenv())) {
-  ice_files <- sort(list.files("exports", pattern = "^ice_ensemble_predictions_.*\\.rds$",
+  ice_files <- sort(list.files("manuscript/exports", pattern = "^ice_ensemble_predictions_.*\\.rds$",
                                full.names = TRUE))
   ice <- readRDS(tail(ice_files, 1))
   cat("Loaded", tail(ice_files, 1), "\n")

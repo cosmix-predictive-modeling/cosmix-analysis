@@ -181,9 +181,9 @@ print(as.data.frame(mspaf_results |> select(-any_of("scenario_id"))),
 cat("\n── Ditch 22 / Campets (2023-07-04) ──\n")
 print(as.data.frame(mspaf_results_d22), row.names = FALSE, digits = 3)
 
-write.csv(mspaf_results, "exports/mspaf_case_study_predictions.csv",
+write.csv(mspaf_results, "manuscript/exports/mspaf_case_study_predictions.csv",
           row.names = FALSE)
-write.csv(mspaf_results_d22, "exports/mspaf_case_study_ditch22_predictions.csv",
+write.csv(mspaf_results_d22, "manuscript/exports/mspaf_case_study_ditch22_predictions.csv",
           row.names = FALSE)
 
 # ── 4) Case-study figures ─────────────────────────────────────────────────────

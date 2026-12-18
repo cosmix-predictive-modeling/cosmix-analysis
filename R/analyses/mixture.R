@@ -641,7 +641,7 @@ scenarios <- data_train |>
 mix_results <- mixture_predict(ERAHUMED_MIXTURE, scenarios)
 
 print(as.data.frame(mix_results), row.names = FALSE, digits = 3)
-write.csv(mix_results, "exports/mixture_case_study_predictions.csv",
+write.csv(mix_results, "manuscript/exports/mixture_case_study_predictions.csv",
           row.names = FALSE)
 
 
