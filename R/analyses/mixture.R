@@ -19,8 +19,8 @@
 # package from ECOTOX data -- to the simulated concentration. For pesticides
 # with no ECOTOX data in the local database, a fallback SSD is used: the MEAN
 # of the acute SSD parameters (mu, sd) of all pesticides in the COSMIX
-# database. This replaces the SSD parameters previously taken from the cosmix
-# database.
+# database. Exception: cycloxydim uses a MANUAL acute SSD estimated from the
+# curated toxicity table in aux_data/cycloxidim_ssd_data.xlsx (section 3b).
 #
 # Pesticides absent from the ensemble's training data are still predicted:
 # the identity features treat them as "unknown" (CatBoost/R see an unseen
@@ -41,6 +41,7 @@
 source("R/analyses/ensemble_setup.R")
 library(dplyr)
 library(tidyr)
+library(readxl)
 
 # Columns that vary within a scenario (varied by the mixture model / case study)
 SCENARIO_COLS <- c("paf_acute", "endpoint", "endpoint_group", "effect_type",
@@ -240,7 +241,77 @@ COSMIX_MEAN_SSD <- cosmix.data::cosmix_cases |>
   distinct(pesticide, mu_log10_mg_L_acute, sd_log10_acute) |>
   summarise(across(c(mu_log10_mg_L_acute, sd_log10_acute), \(x) mean(x, na.rm = TRUE)))
 
+# ── 3b) Manual SSD from curated toxicity data (cycloxydim) ───────────────────
+# Cycloxydim has no usable ECOTOX acute SSD in the local database (n = 1,
+# degenerate fit), so its acute SSD is estimated directly from the curated
+# toxicity table in aux_data/cycloxidim_ssd_data.xlsx (sheet "Cycloxidim SSD
+# data", LEFT "Acute data" block: species, days, endpoint, effect and
+# concentration in mg/L). The concentrations are converted to µg/L
+# (x 1e3), log10-transformed, and the SSD parameters are the mean (mu) and
+# the SAMPLE standard deviation (sd, n-1 denominator) of those logs.
+# The pipeline works on the log10 mg/L scale (paf_acute =
+# pnorm(log10(c_ug_L / 1e3), mu, sd)), so mu is shifted by -3 (sd is
+# unaffected by the unit change).
+
+MANUAL_SSD_XLSX  <- "aux_data/cycloxidim_ssd_data.xlsx"
+MANUAL_SSD_SHEET <- "Cycloxidim SSD data"
+
+#' Acute SSD parameters from the curated Excel table.
+#'
+#' Locates the left "Acute data" block inside the sheet (headers are merged
+#' cells, so the sheet is read raw and parsed by content): rows with a species
+#' name and a numeric concentration in the "Conc (mg/L)" column of that block.
+manual_ssd_from_excel <- function(path, sheet) {
+  raw <- readxl::read_excel(path, sheet = sheet, col_names = FALSE,
+                            .name_repair = "minimal")
+  m <- as.matrix(raw)
+  # Header row of the acute block: the one containing "Species" and "Conc"
+  hdr <- which(apply(m, 1, \(r)
+    any(grepl("^Species$", r, ignore.case = TRUE)) &
+    any(grepl("Conc", r, ignore.case = TRUE))))[1]
+  stopifnot(length(hdr) == 1, !is.na(hdr))
+  conc_col <- match(grep("Conc", m[hdr, ], ignore.case = TRUE, value = TRUE)[1],
+                    m[hdr, ])
+  species_col <- match(grep("^Species$", m[hdr, ], ignore.case = TRUE,
+                            value = TRUE)[1], m[hdr, ])
+  conc_mgL <- suppressWarnings(as.numeric(m[(hdr + 1):nrow(m), conc_col]))
+  species  <- m[(hdr + 1):nrow(m), species_col]
+  keep <- !is.na(conc_mgL) & !is.na(species) & nzchar(trimws(species))
+  conc_ugL <- conc_mgL[keep] * 1e3
+  lg <- log10(conc_ugL)
+  list(
+    n             = length(lg),
+    conc_ugL      = conc_ugL,
+    species       = trimws(species[keep]),
+    mu_log10_ug_L = mean(lg),
+    sd_log10      = stats::sd(lg),
+    mu_log10_mg_L = mean(lg) - 3
+  )
+}
+
+MANUAL_SSD_CYCLOXYDIM <- manual_ssd_from_excel(MANUAL_SSD_XLSX, MANUAL_SSD_SHEET)
+cat(sprintf(
+  "Manual cycloxydim acute SSD from %s: n = %d, mu_log10_ugL = %.4f, sd = %.4f (pipeline scale, log10 mg/L: mu = %.4f)\n",
+  MANUAL_SSD_XLSX, MANUAL_SSD_CYCLOXYDIM$n, MANUAL_SSD_CYCLOXYDIM$mu_log10_ug_L,
+  MANUAL_SSD_CYCLOXYDIM$sd_log10, MANUAL_SSD_CYCLOXYDIM$mu_log10_mg_L))
+
+#' chemical_name -> manual SSD override, or NULL when the chemical has none
+#' (edit here to add more curated-Excel SSDs).
+manual_ssd_of <- function(chemical_name) {
+  switch(chemical_name, Cycloxydim = MANUAL_SSD_CYCLOXYDIM, NULL)
+}
+
 SSD_PARAMS <- bind_rows(lapply(names(ERAHUMED_CAS), \(name) {
+  manual <- manual_ssd_of(name)
+  if (!is.null(manual)) {
+    message(sprintf("Using the manual (curated Excel) acute SSD for %s ", name),
+            sprintf("(mu = %.4f, sd = %.4f, n = %d)", manual$mu_log10_mg_L,
+                    manual$sd_log10, manual$n))
+    return(data.frame(chemical_name = name,
+                      mu_log10_mg_L = manual$mu_log10_mg_L,
+                      sd_log10 = manual$sd_log10,
+                      n = manual$n, source = "manual_excel"))
+  }
   acute <- acute_ssd_of_cas(ERAHUMED_CAS[[name]])
   # A usable log-normal SSD needs a location AND a scale: with fewer than two
   # ECOTOX records (or a missing sd) the fit is degenerate, so fall back to
